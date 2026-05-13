@@ -18,16 +18,13 @@
         <h2>Food Log</h2>
 
         <div class="foodlog-form">
-          <label for="foodItem">Food Item</label>
-          <select id="foodItem" class="foodlog-input">
-            <option value="">Select Food Item</option>
-            <option value="Apple">Apple</option>
-            <option value="Rice">Rice</option>
-            <option value="Milk">Milk</option>
-            <option value="Egg">Egg</option>
-            <option value="Chicken">Chicken</option>
-            <option value="Banana">Banana</option>
+          <label for="foodSearch">Food Item</label>
+          <input type="search" id="foodSearch" class="foodlog-input" placeholder="Search foods, brands, meals...">
+          <select id="foodItem" class="foodlog-input hidden">
+            <option value="">Search to load food options</option>
           </select>
+          <div class="food-results" id="foodResults"></div>
+          <p class="food-source-note" id="foodSourceNote">Results are fetched from Open Food Facts and cached in MySQL when logged.</p>
 
           <label for="quantity">Quantity (grams)</label>
           <input type="number" id="quantity" class="foodlog-input" placeholder="Enter quantity in grams" min="1">
@@ -41,10 +38,14 @@
             <option value="Snack">Snack</option>
           </select>
 
+          <label for="logDate">Log Date</label>
+          <input type="date" id="logDate" class="foodlog-input">
+
           <div class="foodlog-buttons">
             <button id="addFoodBtn" class="login-btn">Add Food</button>
             <a href="dashboard.htm" class="back-btn">Back</a>
           </div>
+          <p class="form-status" id="foodLogStatus"></p>
         </div>
       </div>
 
@@ -58,11 +59,15 @@
                 <th>Quantity (g)</th>
                 <th>Meal Type</th>
                 <th>Calories</th>
+                <th>Protein</th>
+                <th>Carbs</th>
+                <th>Fat</th>
+                <th>Date</th>
               </tr>
             </thead>
             <tbody id="foodLogTableBody">
               <tr id="emptyRow">
-                <td colspan="4">No food items added yet.</td>
+                <td colspan="8">No food items added yet.</td>
               </tr>
             </tbody>
           </table>

@@ -19,35 +19,33 @@
       <div class="recommendation-grid">
         <div class="recommendation-card">
           <p class="recommendation-label">Recommended Daily Calories</p>
-          <h2>2000 kcal</h2>
+          <h2><span id="displayCalories">2000</span> kcal</h2>
           <p class="recommendation-text">Balanced intake for daily energy and health management.</p>
         </div>
 
         <div class="recommendation-card">
           <p class="recommendation-label">Protein Target</p>
-          <h2>75 g</h2>
+          <h2><span id="displayProtein">75</span> g</h2>
           <p class="recommendation-text">Supports muscle recovery and body strength.</p>
         </div>
 
         <div class="recommendation-card">
           <p class="recommendation-label">Carbs Target</p>
-          <h2>250 g</h2>
+          <h2><span id="displayCarbs">250</span> g</h2>
           <p class="recommendation-text">Provides steady energy through the day.</p>
         </div>
 
         <div class="recommendation-card">
           <p class="recommendation-label">Fat Target</p>
-          <h2>60 g</h2>
+          <h2><span id="displayFat">60</span> g</h2>
           <p class="recommendation-text">Encourages a balanced intake of healthy fats.</p>
         </div>
       </div>
 
       <div class="recommendation-notes-card">
         <h2>Notes Based on Medical Conditions</h2>
-        <div class="recommendation-notes-list">
-          <div class="recommendation-note-item">Low sugar intake recommended</div>
-          <div class="recommendation-note-item">Increase protein intake</div>
-          <div class="recommendation-note-item">Avoid high sodium foods</div>
+        <div class="recommendation-notes-list" id="recommendationNotesList">
+          <div class="recommendation-note-item" id="recommendationEmptyNote">Loading recommendation notes...</div>
         </div>
       </div>
 
@@ -56,5 +54,6 @@
       </div>
     </div>
   </div>
+  <script src="script.js"></script>
 </body>
 </html>

@@ -1,0 +1,512 @@
+require("dotenv").config();
+
+const path = require("path");
+const express = require("express");
+const cors = require("cors");
+const mysql = require("mysql2/promise");
+
+const app = express();
+const port = process.env.PORT || 3000;
+const demoUserId = 1;
+
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || "localhost",
+  user: process.env.DB_USER || "root",
+  password: process.env.DB_PASSWORD || "",
+  database: process.env.DB_NAME || "nutritrack_db",
+  port: Number(process.env.DB_PORT || 3306),
+  connectTimeout: 5000,
+  waitForConnections: true,
+  connectionLimit: 10
+});
+
+app.use(cors());
+app.use(express.json());
+app.use(express.static(__dirname));
+
+function asyncHandler(handler) {
+  return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+}
+
+function calculateTargets(profile) {
+  const weight = Number(profile.weight_kg || 65);
+  const height = Number(profile.height_cm || 170);
+  const age = Number(profile.age || 22);
+  const genderOffset = profile.gender === "Female" ? -161 : 5;
+  const activityMultiplier = {
+    Sedentary: 1.2,
+    Moderate: 1.55,
+    Active: 1.725
+  }[profile.activity_level] || 1.55;
+
+  let calories = Math.round((10 * weight + 6.25 * height - 5 * age + genderOffset) * activityMultiplier);
+
+  if (profile.goal === "Weight Loss") calories -= 400;
+  if (profile.goal === "Gain") calories += 350;
+
+  calories = Math.max(calories, 1200);
+
+  return {
+    calories,
+    protein: Math.round(weight * 1.2),
+    carbs: Math.round((calories * 0.5) / 4),
+    fat: Math.round((calories * 0.27) / 9)
+  };
+}
+
+async function ensureDemoUser() {
+  await pool.query(
+    "INSERT IGNORE INTO users (user_id, full_name, email, password_hash) VALUES (?, ?, ?, ?)",
+    [demoUserId, "Demo User", "demo@nutritrack.local", "demo123"]
+  );
+
+  await pool.query(
+    `INSERT IGNORE INTO user_profiles
+      (user_id, age, gender, height_cm, weight_kg, activity_level, goal, daily_calorie_target)
+      VALUES (?, 22, 'Other', 170, 65, 'Moderate', 'Maintain', 2000)`,
+    [demoUserId]
+  );
+}
+
+app.get("/api/health", asyncHandler(async (_req, res) => {
+  await pool.query("SELECT 1");
+  res.json({ status: "ok", database: process.env.DB_NAME || "nutritrack_db" });
+}));
+
+app.post("/api/auth/register", asyncHandler(async (req, res) => {
+  const { fullName, email, password } = req.body;
+
+  if (!fullName || !email || !password) {
+    return res.status(400).json({ message: "Name, email and password are required." });
+  }
+
+  const [existingUsers] = await pool.query("SELECT user_id FROM users WHERE email = ?", [email]);
+
+  if (existingUsers.length) {
+    return res.status(409).json({ message: "This email is already registered. Please sign in instead." });
+  }
+
+  const [result] = await pool.query(
+    "INSERT INTO users (full_name, email, password_hash) VALUES (?, ?, ?)",
+    [fullName, email, password]
+  );
+
+  await pool.query("INSERT INTO user_profiles (user_id) VALUES (?)", [result.insertId]);
+
+  res.status(201).json({ userId: result.insertId, fullName, email });
+}));
+
+app.post("/api/auth/login", asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const [rows] = await pool.query(
+    "SELECT user_id, full_name, email FROM users WHERE email = ? AND password_hash = ?",
+    [email, password]
+  );
+
+  if (!rows.length) {
+    return res.status(401).json({ message: "Invalid email or password." });
+  }
+
+  res.json(rows[0]);
+}));
+
+app.get("/api/profile/:userId", asyncHandler(async (req, res) => {
+  const [rows] = await pool.query(
+    `SELECT u.user_id, u.full_name, u.email, p.age, p.gender, p.height_cm, p.weight_kg,
+      p.activity_level, p.goal, p.daily_calorie_target
+     FROM users u
+     LEFT JOIN user_profiles p ON p.user_id = u.user_id
+     WHERE u.user_id = ?`,
+    [req.params.userId]
+  );
+
+  if (!rows.length) return res.status(404).json({ message: "User not found." });
+
+  res.json(rows[0]);
+}));
+
+app.put("/api/profile/:userId", asyncHandler(async (req, res) => {
+  const profile = req.body;
+  const targets = calculateTargets(profile);
+
+  await pool.query("UPDATE users SET full_name = ? WHERE user_id = ?", [
+    profile.full_name || "NutriTrack User",
+    req.params.userId
+  ]);
+
+  await pool.query(
+    `INSERT INTO user_profiles
+      (user_id, age, gender, height_cm, weight_kg, activity_level, goal, daily_calorie_target)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+      age = VALUES(age),
+      gender = VALUES(gender),
+      height_cm = VALUES(height_cm),
+      weight_kg = VALUES(weight_kg),
+      activity_level = VALUES(activity_level),
+      goal = VALUES(goal),
+      daily_calorie_target = VALUES(daily_calorie_target)`,
+    [
+      req.params.userId,
+      profile.age || null,
+      profile.gender || "Other",
+      profile.height_cm || null,
+      profile.weight_kg || null,
+      profile.activity_level || "Moderate",
+      profile.goal || "Maintain",
+      targets.calories
+    ]
+  );
+
+  await pool.query(
+    `INSERT INTO nutrition_recommendations (user_id, recommended_calories, protein_g, carbs_g, fat_g)
+     VALUES (?, ?, ?, ?, ?)`,
+    [req.params.userId, targets.calories, targets.protein, targets.carbs, targets.fat]
+  );
+
+  res.json({ message: "Profile saved.", targets });
+}));
+
+app.get("/api/foods", asyncHandler(async (_req, res) => {
+  const [rows] = await pool.query("SELECT * FROM foods ORDER BY food_name");
+  res.json(rows);
+}));
+
+app.get("/api/foods/search", asyncHandler(async (req, res) => {
+  const searchTerm = String(req.query.q || "").trim();
+
+  if (searchTerm.length < 2) {
+    return res.json([]);
+  }
+
+  const [localFoods] = await pool.query(
+    `SELECT food_id, food_name, calories_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+      'Local Database' AS brand, 'local' AS source
+     FROM foods
+     WHERE food_name LIKE ?
+     ORDER BY food_name
+     LIMIT 12`,
+    [`%${searchTerm}%`]
+  );
+
+  const params = new URLSearchParams({
+    search_terms: searchTerm,
+    search_simple: "1",
+    action: "process",
+    json: "1",
+    page_size: "30",
+    fields: "code,product_name,brands,nutriments"
+  });
+
+  let apiFoods = [];
+
+  try {
+    const response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`, {
+      headers: {
+        "User-Agent": "NutriTrack-DBMS-Project/1.0"
+      }
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      apiFoods = (data.products || [])
+        .map(product => {
+          const nutriments = product.nutriments || {};
+          const foodName = product.product_name?.trim();
+          const calories = Number(nutriments["energy-kcal_100g"] || nutriments["energy-kcal"] || 0);
+
+          if (!foodName || !calories) return null;
+
+          return {
+            externalCode: product.code || null,
+            food_name: foodName,
+            brand: product.brands || "Open Food Facts",
+            calories_per_100g: calories,
+            protein_per_100g: Number(nutriments.proteins_100g || 0),
+            carbs_per_100g: Number(nutriments.carbohydrates_100g || 0),
+            fat_per_100g: Number(nutriments.fat_100g || 0),
+            source: "Open Food Facts"
+          };
+        })
+        .filter(Boolean);
+    }
+  } catch (_error) {
+    apiFoods = [];
+  }
+
+  const seen = new Set();
+  const foods = [...localFoods, ...apiFoods].filter(food => {
+    const key = `${food.food_name}-${food.brand}`.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  res.json(foods.slice(0, 35));
+}));
+
+app.get("/api/food-logs/:userId", asyncHandler(async (req, res) => {
+  const [rows] = await pool.query(
+    `SELECT fl.log_id, f.food_name, fl.meal_type, fl.quantity_g, fl.calories,
+      fl.protein_g, fl.carbs_g, fl.fat_g, fl.log_date
+     FROM food_logs fl
+     JOIN foods f ON f.food_id = fl.food_id
+     WHERE fl.user_id = ?
+     ORDER BY fl.log_date DESC, fl.created_at DESC`,
+    [req.params.userId]
+  );
+
+  res.json(rows);
+}));
+
+app.post("/api/food-logs", asyncHandler(async (req, res) => {
+  const { userId = demoUserId, foodId, food: incomingFood, mealType, quantityG, logDate } = req.body;
+  let selectedFoodId = foodId;
+  const savedLogDate = /^\d{4}-\d{2}-\d{2}$/.test(String(logDate || "")) ? logDate : new Date();
+
+  if (!selectedFoodId && incomingFood?.food_name) {
+    await pool.query(
+      `INSERT INTO foods
+        (food_name, calories_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+        calories_per_100g = VALUES(calories_per_100g),
+        protein_per_100g = VALUES(protein_per_100g),
+        carbs_per_100g = VALUES(carbs_per_100g),
+        fat_per_100g = VALUES(fat_per_100g)`,
+      [
+        incomingFood.brand ? `${incomingFood.food_name} - ${incomingFood.brand}`.slice(0, 100) : incomingFood.food_name.slice(0, 100),
+        Number(incomingFood.calories_per_100g || 0),
+        Number(incomingFood.protein_per_100g || 0),
+        Number(incomingFood.carbs_per_100g || 0),
+        Number(incomingFood.fat_per_100g || 0)
+      ]
+    );
+
+    const [insertedFood] = await pool.query(
+      "SELECT food_id FROM foods WHERE food_name = ?",
+      [incomingFood.brand ? `${incomingFood.food_name} - ${incomingFood.brand}`.slice(0, 100) : incomingFood.food_name.slice(0, 100)]
+    );
+    selectedFoodId = insertedFood[0]?.food_id;
+  }
+
+  const [foods] = await pool.query("SELECT * FROM foods WHERE food_id = ?", [selectedFoodId]);
+
+  if (!foods.length || !mealType || Number(quantityG) <= 0) {
+    return res.status(400).json({ message: "Valid food, meal type and quantity are required." });
+  }
+
+  const food = foods[0];
+  const factor = Number(quantityG) / 100;
+  const calories = Number(food.calories_per_100g) * factor;
+  const protein = Number(food.protein_per_100g) * factor;
+  const carbs = Number(food.carbs_per_100g) * factor;
+  const fat = Number(food.fat_per_100g) * factor;
+
+  const [result] = await pool.query(
+    `INSERT INTO food_logs
+      (user_id, food_id, meal_type, quantity_g, calories, protein_g, carbs_g, fat_g, log_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [userId, selectedFoodId, mealType, quantityG, calories, protein, carbs, fat, savedLogDate]
+  );
+
+  res.status(201).json({ logId: result.insertId, calories, protein, carbs, fat });
+}));
+
+app.get("/api/medical-records/:userId", asyncHandler(async (req, res) => {
+  const [rows] = await pool.query(
+    "SELECT * FROM medical_records WHERE user_id = ? ORDER BY recorded_at DESC",
+    [req.params.userId]
+  );
+
+  res.json(rows);
+}));
+
+app.post("/api/medical-records", asyncHandler(async (req, res) => {
+  const { userId = demoUserId, conditionName, dietaryRestriction, notes } = req.body;
+
+  if (!conditionName || !dietaryRestriction) {
+    return res.status(400).json({ message: "Condition and restriction are required." });
+  }
+
+  const [result] = await pool.query(
+    "INSERT INTO medical_records (user_id, condition_name, dietary_restriction, notes) VALUES (?, ?, ?, ?)",
+    [userId, conditionName, dietaryRestriction, notes || ""]
+  );
+
+  res.status(201).json({ recordId: result.insertId });
+}));
+
+app.get("/api/recommendations/:userId", asyncHandler(async (req, res) => {
+  const [recommendations] = await pool.query(
+    `SELECT * FROM nutrition_recommendations
+     WHERE user_id = ?
+     ORDER BY generated_at DESC
+     LIMIT 1`,
+    [req.params.userId]
+  );
+
+  if (!recommendations.length) {
+    return res.json(null);
+  }
+
+  const recommendation = recommendations[0];
+  const [notes] = await pool.query(
+    "SELECT note_text FROM recommendation_notes WHERE recommendation_id = ?",
+    [recommendation.recommendation_id]
+  );
+
+  const [medical] = await pool.query(
+    "SELECT condition_name, dietary_restriction FROM medical_records WHERE user_id = ? ORDER BY recorded_at DESC LIMIT 5",
+    [req.params.userId]
+  );
+
+  res.json({
+    ...recommendation,
+    notes: [
+      ...notes.map(note => note.note_text),
+      ...medical.map(record => `For ${record.condition_name}, consider: ${record.dietary_restriction}.`)
+    ]
+  });
+}));
+
+app.get("/api/subscription-plans", asyncHandler(async (_req, res) => {
+  const [rows] = await pool.query("SELECT * FROM subscription_plans ORDER BY price");
+  res.json(rows);
+}));
+
+app.get("/api/subscriptions/:userId", asyncHandler(async (req, res) => {
+  const [rows] = await pool.query(
+    `SELECT s.*, sp.plan_name, sp.price, sp.duration_days, sp.description
+     FROM subscriptions s
+     JOIN subscription_plans sp ON sp.plan_id = s.plan_id
+     WHERE s.user_id = ?
+     ORDER BY s.subscription_id DESC
+     LIMIT 1`,
+    [req.params.userId]
+  );
+
+  res.json(rows[0] || null);
+}));
+
+app.post("/api/subscriptions", asyncHandler(async (req, res) => {
+  const { userId = demoUserId, planName } = req.body;
+  const [plans] = await pool.query("SELECT * FROM subscription_plans WHERE plan_name = ?", [planName]);
+
+  if (!plans.length) return res.status(400).json({ message: "Plan not found." });
+
+  const plan = plans[0];
+  await pool.query(
+    `INSERT INTO subscriptions (user_id, plan_id, start_date, end_date, payment_status, auto_renew)
+     VALUES (?, ?, CURRENT_DATE, DATE_ADD(CURRENT_DATE, INTERVAL ? DAY), 'Active', TRUE)`,
+    [userId, plan.plan_id, plan.duration_days]
+  );
+
+  const [rows] = await pool.query(
+    "SELECT subscription_id FROM subscriptions WHERE user_id = ? ORDER BY subscription_id DESC LIMIT 1",
+    [userId]
+  );
+
+  await pool.query(
+    "INSERT INTO payments (subscription_id, amount, payment_method, payment_status) VALUES (?, ?, 'Demo Payment', 'Success')",
+    [rows[0].subscription_id, plan.price]
+  );
+
+  res.status(201).json({ message: "Subscription updated." });
+}));
+
+app.patch("/api/subscriptions/:subscriptionId", asyncHandler(async (req, res) => {
+  const fields = [];
+  const values = [];
+
+  if (typeof req.body.autoRenew === "boolean") {
+    fields.push("auto_renew = ?");
+    values.push(req.body.autoRenew);
+  }
+
+  if (req.body.renewDays) {
+    fields.push("end_date = DATE_ADD(GREATEST(end_date, CURRENT_DATE), INTERVAL ? DAY)");
+    values.push(req.body.renewDays);
+  }
+
+  if (!fields.length) return res.status(400).json({ message: "No subscription update provided." });
+
+  values.push(req.params.subscriptionId);
+  await pool.query(`UPDATE subscriptions SET ${fields.join(", ")} WHERE subscription_id = ?`, values);
+  res.json({ message: "Subscription saved." });
+}));
+
+app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
+  const dashboardDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ""))
+    ? req.query.date
+    : new Date().toISOString().slice(0, 10);
+
+  const [summary] = await pool.query(
+    `SELECT
+      COALESCE(SUM(calories), 0) AS consumed_calories,
+      COUNT(*) AS meals_logged,
+      COALESCE(SUM(protein_g), 0) AS protein_g,
+      COALESCE(SUM(carbs_g), 0) AS carbs_g,
+      COALESCE(SUM(fat_g), 0) AS fat_g
+     FROM food_logs
+     WHERE user_id = ? AND log_date = ?`,
+    [req.params.userId, dashboardDate]
+  );
+
+  const [profile] = await pool.query(
+    "SELECT daily_calorie_target, goal FROM user_profiles WHERE user_id = ?",
+    [req.params.userId]
+  );
+
+  const [subscription] = await pool.query(
+    `SELECT sp.plan_name
+     FROM subscriptions s
+     JOIN subscription_plans sp ON sp.plan_id = s.plan_id
+     WHERE s.user_id = ?
+     ORDER BY s.subscription_id DESC
+     LIMIT 1`,
+    [req.params.userId]
+  );
+
+  const row = summary[0];
+  const recommended = profile[0]?.daily_calorie_target || 2000;
+
+  res.json({
+    consumedCalories: Number(row.consumed_calories || 0),
+    recommendedCalories: recommended,
+    mealsLogged: Number(row.meals_logged || 0),
+    proteinG: Number(row.protein_g || 0),
+    carbsG: Number(row.carbs_g || 0),
+    fatG: Number(row.fat_g || 0),
+    plan: subscription[0]?.plan_name || "Free",
+    date: dashboardDate,
+    summary: `For ${dashboardDate}, you have logged ${Number(row.meals_logged || 0)} meal entries toward a ${recommended} kcal target.`
+  });
+}));
+
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(__dirname, "index.htm"));
+});
+
+app.use((err, _req, res, _next) => {
+  if (err.code === "ER_DUP_ENTRY") {
+    return res.status(409).json({ message: "This record already exists." });
+  }
+
+  console.error(err);
+  res.status(500).json({
+    message: "Server error. Check MySQL connection, schema, and .env settings.",
+    detail: err.message
+  });
+});
+
+ensureDemoUser()
+  .then(() => {
+    app.listen(port, () => {
+      console.log(`NutriTrack running at http://localhost:${port}`);
+    });
+  })
+  .catch(error => {
+    console.error("Could not start NutriTrack:", error.message);
+    process.exit(1);
+  });

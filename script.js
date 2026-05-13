@@ -1,497 +1,672 @@
+const API_BASE = window.location.protocol === "file:" ? "http://localhost:3000" : "";
+const DEMO_USER_ID = 1;
 
-
-// Toggle tabs (Sign In / Register)
-const tabs = document.querySelectorAll(".tabs button");
-
-tabs.forEach(tab => {
-  tab.addEventListener("click", () => {
-    tabs.forEach(t => t.classList.remove("active"));
-    tab.classList.add("active");
-  });
-});
-
-// Demo button action
-const demoBtn = document.querySelector(".demo");
-
-if (demoBtn) {
-  demoBtn.addEventListener("click", () => {
-    //alert("Logged in as Demo User!");
-    window.location.href = "dashboard.htm";
-  });
+function getUserId() {
+  return Number(localStorage.getItem("nutriTrackUserId")) || DEMO_USER_ID;
 }
 
-// Login button (basic frontend only)
-const loginBtn = document.querySelector(".login-btn");
+function setUser(user) {
+  localStorage.setItem("nutriTrackUserId", user.user_id || user.userId || DEMO_USER_ID);
+  localStorage.setItem("nutriTrackUserName", user.full_name || user.fullName || "Demo User");
+}
 
-if (loginBtn) {
-  loginBtn.addEventListener("click", () => {
-    const email = document.querySelector("input[type='email']").value;
-    const password = document.querySelector("input[type='password']").value;
-
-    if (!email || !password) {
-      alert("Please enter email and password");
-      return;
-    }
-
-    //alert("Login successful (frontend demo)");
-    window.location.href = "profile.htm";
+async function api(path, options = {}) {
+  const response = await fetch(API_BASE + path, {
+    headers: { "Content-Type": "application/json" },
+    ...options
   });
-}
 
-// ======================= Food Log Page =======================
+  const data = await response.json().catch(() => null);
 
-const addFoodBtn = document.getElementById("addFoodBtn");
-
-if (addFoodBtn) {
-  const foodCalories = {
-    Apple: 52,
-    Rice: 130,
-    Milk: 42,
-    Egg: 155,
-    Chicken: 239,
-    Banana: 89
-  };
-
-  addFoodBtn.addEventListener("click", () => {
-    const foodItem = document.getElementById("foodItem").value;
-    const quantity = document.getElementById("quantity").value;
-    const mealType = document.getElementById("mealType").value;
-    const tableBody = document.getElementById("foodLogTableBody");
-    const emptyRow = document.getElementById("emptyRow");
-
-    if (!foodItem || !quantity || !mealType) {
-      alert("Please fill all fields");
-      return;
-    }
-
-    const quantityNumber = parseFloat(quantity);
-
-    if (quantityNumber <= 0) {
-      alert("Please enter a valid quantity");
-      return;
-    }
-
-    const calories = ((foodCalories[foodItem] * quantityNumber) / 100).toFixed(2);
-
-    if (emptyRow) {
-      emptyRow.remove();
-    }
-
-    const newRow = document.createElement("tr");
-
-    newRow.innerHTML = `
-      <td>${foodItem}</td>
-      <td>${quantityNumber} g</td>
-      <td>${mealType}</td>
-      <td>${calories} cal</td>
-    `;
-
-    tableBody.appendChild(newRow);
-
-    document.getElementById("foodItem").value = "";
-    document.getElementById("quantity").value = "";
-    document.getElementById("mealType").value = "";
-  });
-}
-
-// ======================= Medical History Page =======================
-
-const addMedicalBtn = document.getElementById("addMedicalBtn");
-
-if (addMedicalBtn) {
-  addMedicalBtn.addEventListener("click", () => {
-    const condition = document.getElementById("condition").value.trim();
-    const restriction = document.getElementById("restriction").value.trim();
-    const notes = document.getElementById("notes").value.trim();
-    const tableBody = document.getElementById("medicalTableBody");
-    const emptyRow = document.getElementById("medicalEmptyRow");
-
-    if (!condition || !restriction || !notes) {
-      alert("Please fill all fields");
-      return;
-    }
-
-    if (emptyRow) {
-      emptyRow.remove();
-    }
-
-    const newRow = document.createElement("tr");
-
-    newRow.innerHTML = `
-      <td>${condition}</td>
-      <td>${restriction}</td>
-      <td>${notes}</td>
-    `;
-
-    tableBody.appendChild(newRow);
-
-    document.getElementById("condition").value = "";
-    document.getElementById("restriction").value = "";
-    document.getElementById("notes").value = "";
-  });
-}
-
-// ======================= Dynamic Dashboard Page =======================
-
-const updateDashboardBtn = document.getElementById("updateDashboardBtn");
-
-if (updateDashboardBtn) {
-  updateDashboardBtn.addEventListener("click", () => {
-    const consumed = parseFloat(document.getElementById("consumedCalories").value) || 0;
-    const recommended = parseFloat(document.getElementById("recommendedCalories").value) || 0;
-    const meals = parseInt(document.getElementById("mealsLogged").value) || 0;
-    const plan = document.getElementById("activePlan").value;
-    const summary = document.getElementById("healthSummaryText").value.trim();
-
-    document.getElementById("dashboardConsumed").textContent = consumed;
-    document.getElementById("dashboardRecommended").textContent = recommended;
-    document.getElementById("dashboardMeals").textContent = meals;
-    document.getElementById("dashboardPlan").textContent = plan || "Not Selected";
-    document.getElementById("healthSummaryDisplay").textContent =
-      summary || "No health summary added yet.";
-
-    const note = document.getElementById("dashboardCaloriesNote");
-    const progress = document.getElementById("dashboardProgressFill");
-
-    if (recommended > 0) {
-      const remaining = recommended - consumed;
-      const percentage = Math.min((consumed / recommended) * 100, 100);
-
-      if (remaining >= 0) {
-        note.textContent = remaining + " kcal remaining for today";
-      } else {
-        note.textContent = Math.abs(remaining) + " kcal above recommended intake";
-      }
-
-      progress.style.width = percentage + "%";
-    } else {
-      note.textContent = "Add your calorie details above.";
-      progress.style.width = "0%";
-    }
-  });
-}
-
-// ======================= Dynamic Recommendation Page =======================
-
-const updateRecommendationBtn = document.getElementById("updateRecommendationBtn");
-
-if (updateRecommendationBtn) {
-  updateRecommendationBtn.addEventListener("click", () => {
-    const calories = document.getElementById("recCalories").value || 0;
-    const protein = document.getElementById("recProtein").value || 0;
-    const carbs = document.getElementById("recCarbs").value || 0;
-    const fat = document.getElementById("recFat").value || 0;
-
-    document.getElementById("displayCalories").textContent = calories;
-    document.getElementById("displayProtein").textContent = protein;
-    document.getElementById("displayCarbs").textContent = carbs;
-    document.getElementById("displayFat").textContent = fat;
-  });
-}
-
-const addRecommendationNoteBtn = document.getElementById("addRecommendationNoteBtn");
-
-if (addRecommendationNoteBtn) {
-  addRecommendationNoteBtn.addEventListener("click", () => {
-    const noteInput = document.getElementById("recommendationNoteInput");
-    const noteText = noteInput.value.trim();
-    const notesList = document.getElementById("recommendationNotesList");
-    const emptyNote = document.getElementById("recommendationEmptyNote");
-
-    if (!noteText) {
-      alert("Please enter a note");
-      return;
-    }
-
-    if (emptyNote) {
-      emptyNote.remove();
-    }
-
-    const noteItem = document.createElement("div");
-    noteItem.className = "recommendation-note-item";
-    noteItem.textContent = noteText;
-
-    notesList.appendChild(noteItem);
-    noteInput.value = "";
-  });
-}
-
-
-// PROFILE 
-
-
-// Pill selection (gender, activity, goal)
-function selectPill(btn, group) {
-  document.querySelectorAll(`.pill[onclick*="${group}"]`)
-    .forEach(p => p.classList.remove("selected"));
-
-  btn.classList.add("selected");
-}
-
-// Save Profile
-function saveProfile() {
-  const inputs = document.querySelectorAll("input");
-
-  const profile = {
-    name: inputs[0]?.value,
-    age: inputs[1]?.value,
-    height: inputs[2]?.value,
-    weight: inputs[3]?.value
-  };
-
-  if (!profile.name || !profile.age) {
-    alert("Please fill required details");
-    return;
+  if (!response.ok) {
+    throw new Error(data?.message || "Request failed");
   }
 
-  // Store data locally (makes app feel real)
-  localStorage.setItem("userProfile", JSON.stringify(profile));
-
-  alert("Profile saved successfully!");
-
-  // OPTIONAL: redirect to dashboard
-   window.location.href = "dashboard.htm";
+  return data;
 }
 
-// ======================= Subscription Page =======================
+function setStatus(id, message, isError = false) {
+  const element = document.getElementById(id);
+  if (!element) return;
+  element.textContent = message || "";
+  element.classList.toggle("error", isError);
+}
 
-const subscriptionPlans = [
-  {
-    name: "Free",
-    description: "Basic meal logging and daily calorie overview.",
-    durationDays: 30,
-    price: "Rs. 0",
-    benefits: [
-      "Food log access",
-      "Basic calorie tracking",
-      "Profile setup"
-    ]
-  },
-  {
-    name: "Basic",
-    description: "Diet recommendations with medical history support.",
-    durationDays: 30,
-    price: "Rs. 199",
-    benefits: [
-      "Everything in Free",
-      "Diet recommendations",
-      "Medical history support",
-      "Monthly nutrition summary"
-    ]
-  },
-  {
-    name: "Premium",
-    description: "Advanced nutrition guidance enabled.",
-    durationDays: 30,
-    price: "Rs. 499",
-    benefits: [
-      "Everything in Basic",
-      "Advanced plan insights",
-      "Priority renewal benefits",
-      "Complete health panel access",
-      "Personalized nutrition guidance"
-    ]
-  }
-];
+function formatNumber(value) {
+  return Number(value || 0).toFixed(1).replace(".0", "");
+}
 
-function formatSubscriptionDate(dateValue) {
-  const date = new Date(dateValue);
-
-  return date.toLocaleDateString("en-IN", {
+function formatDate(dateValue) {
+  if (!dateValue) return "--";
+  return new Date(dateValue).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric"
   });
 }
 
+function getLocalDateString(dateValue = new Date()) {
+  const date = new Date(dateValue);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function addDays(dateValue, days) {
   const date = new Date(dateValue);
   date.setDate(date.getDate() + days);
-  return date.toISOString();
+  return date;
 }
 
-function getStoredSubscription() {
-  const storedSubscription = localStorage.getItem("nutriTrackSubscription");
+// ======================= Auth Page =======================
 
-  if (storedSubscription) {
-    return JSON.parse(storedSubscription);
-  }
+let authMode = "login";
+const tabs = document.querySelectorAll(".tabs button");
+const authSubmitBtn = document.getElementById("authSubmitBtn");
 
-  const today = new Date().toISOString();
+tabs.forEach(tab => {
+  tab.addEventListener("click", () => {
+    tabs.forEach(item => item.classList.remove("active"));
+    tab.classList.add("active");
+    authMode = tab.dataset.authMode || "login";
+    document.querySelectorAll(".auth-register-field").forEach(field => {
+      field.classList.toggle("hidden", authMode !== "register");
+    });
+    if (authSubmitBtn) authSubmitBtn.textContent = authMode === "register" ? "Register ->" : "Sign In ->";
+    setStatus("authStatus", "");
+  });
+});
 
-  return {
-    plan: "Free",
-    startDate: today,
-    endDate: addDays(today, 30),
-    paymentStatus: "Active",
-    autoRenew: true
-  };
-}
+if (authSubmitBtn) {
+  authSubmitBtn.addEventListener("click", async () => {
+    const fullName = document.getElementById("authName")?.value.trim();
+    const email = document.getElementById("authEmail")?.value.trim();
+    const password = document.getElementById("authPassword")?.value.trim();
 
-function saveSubscription(subscription) {
-  localStorage.setItem("nutriTrackSubscription", JSON.stringify(subscription));
-}
+    if (!email || !password || (authMode === "register" && !fullName)) {
+      setStatus("authStatus", "Please fill all required fields.", true);
+      return;
+    }
 
-function getPlanDetails(planName) {
-  return subscriptionPlans.find(plan => plan.name === planName) || subscriptionPlans[0];
-}
-
-function getPlanLevel(planName) {
-  return subscriptionPlans.findIndex(plan => plan.name === planName);
-}
-
-function renderDashboardSubscriptionPlan() {
-  const dashboardPlan = document.getElementById("dashboardPlan");
-
-  if (!dashboardPlan) {
-    return;
-  }
-
-  const subscription = getStoredSubscription();
-  dashboardPlan.textContent = subscription.plan + " Plan";
-}
-
-function renderSubscriptionPage() {
-  const currentPlanName = document.getElementById("currentPlanName");
-
-  if (!currentPlanName) {
-    renderDashboardSubscriptionPlan();
-    renderManagePlanPage();
-    return;
-  }
-
-  const subscription = getStoredSubscription();
-  const planDetails = getPlanDetails(subscription.plan);
-  const statusIsActive = subscription.paymentStatus === "Active";
-
-  currentPlanName.textContent = subscription.plan;
-  document.getElementById("currentPlanDescription").textContent = planDetails.description;
-  document.getElementById("subscriptionStartDate").textContent = formatSubscriptionDate(subscription.startDate);
-  document.getElementById("subscriptionEndDate").textContent = formatSubscriptionDate(subscription.endDate);
-  document.getElementById("paymentStatus").textContent = subscription.paymentStatus;
-  document.getElementById("paymentStatusNote").textContent = statusIsActive
-    ? "Your payment is up to date."
-    : "Renew your subscription to reactivate plan benefits.";
-  document.getElementById("subscriptionHeroStatus").textContent = statusIsActive
-    ? "Subscription Active"
-    : "Subscription Needs Attention";
-  document.getElementById("currentPlanBadge").textContent = statusIsActive
-    ? "Active Plan"
-    : subscription.paymentStatus;
-
-  document.querySelectorAll(".subscription-plan-card").forEach(card => {
-    const isCurrentPlan = card.dataset.plan === subscription.plan;
-    const isHigherPlan = getPlanLevel(card.dataset.plan) > getPlanLevel(subscription.plan);
-    const button = card.querySelector(".subscription-action-btn");
-
-    card.classList.toggle("active", isCurrentPlan);
-
-    if (isCurrentPlan) {
-      button.textContent = "Current Plan";
-      button.disabled = true;
-    } else if (isHigherPlan) {
-      button.textContent = "Upgrade to " + card.dataset.plan;
-      button.disabled = false;
-    } else {
-      button.textContent = "Included in " + subscription.plan;
-      button.disabled = true;
+    try {
+      setStatus("authStatus", "Connecting to MySQL...");
+      const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const user = await api(endpoint, {
+        method: "POST",
+        body: JSON.stringify({ fullName, email, password })
+      });
+      setUser(user);
+      window.location.href = authMode === "register" ? "profile.htm" : "dashboard.htm";
+    } catch (error) {
+      setStatus("authStatus", error.message, true);
     }
   });
 }
 
-function upgradeSubscription(planName) {
-  const today = new Date().toISOString();
-  const planDetails = getPlanDetails(planName);
+const demoBtn = document.querySelector(".demo");
 
-  const subscription = {
-    plan: planName,
-    startDate: today,
-    endDate: addDays(today, planDetails.durationDays),
-    paymentStatus: "Active",
-    autoRenew: true
-  };
-
-  saveSubscription(subscription);
-  renderSubscriptionPage();
+if (demoBtn) {
+  demoBtn.addEventListener("click", () => {
+    setUser({ user_id: DEMO_USER_ID, full_name: "Demo User" });
+    window.location.href = "dashboard.htm";
+  });
 }
 
-function renewSubscription() {
-  const subscription = getStoredSubscription();
-  const planDetails = getPlanDetails(subscription.plan);
-  const today = new Date().toISOString();
-  const renewalBaseDate = new Date(subscription.endDate) > new Date()
-    ? subscription.endDate
-    : today;
+// ======================= Profile Page =======================
 
-  subscription.endDate = addDays(renewalBaseDate, planDetails.durationDays);
-  subscription.paymentStatus = "Active";
-
-  saveSubscription(subscription);
-  renderSubscriptionPage();
-}
-
-document.querySelectorAll(".subscription-action-btn").forEach(button => {
-  button.addEventListener("click", () => {
-    upgradeSubscription(button.dataset.plan);
+document.querySelectorAll(".pill-group").forEach(group => {
+  group.addEventListener("click", event => {
+    const button = event.target.closest(".pill");
+    if (!button) return;
+    group.querySelectorAll(".pill").forEach(pill => pill.classList.remove("selected"));
+    button.classList.add("selected");
   });
 });
 
-const renewSubscriptionBtn = document.getElementById("renewSubscriptionBtn");
-
-if (renewSubscriptionBtn) {
-  renewSubscriptionBtn.addEventListener("click", renewSubscription);
+function getPillValue(groupName) {
+  return document
+    .querySelector(`[data-pill-group="${groupName}"] .pill.selected`)
+    ?.dataset.value;
 }
 
-renderSubscriptionPage();
+async function loadProfile() {
+  if (!document.getElementById("profileName")) return;
 
-function renderManagePlanPage() {
-  const managePlanName = document.getElementById("managePlanName");
+  try {
+    const profile = await api(`/api/profile/${getUserId()}`);
+    document.getElementById("profileName").value = profile.full_name || "";
+    document.getElementById("profileAge").value = profile.age || "";
+    document.getElementById("profileHeight").value = profile.height_cm || "";
+    document.getElementById("profileWeight").value = profile.weight_kg || "";
 
-  if (!managePlanName) {
+    ["gender", "activity", "goal"].forEach(groupName => {
+      const key = groupName === "activity" ? "activity_level" : groupName;
+      document.querySelectorAll(`[data-pill-group="${groupName}"] .pill`).forEach(pill => {
+        pill.classList.toggle("selected", pill.dataset.value === profile[key]);
+      });
+    });
+  } catch (error) {
+    setStatus("profileStatus", error.message, true);
+  }
+}
+
+const saveProfileBtn = document.getElementById("saveProfileBtn");
+
+if (saveProfileBtn) {
+  saveProfileBtn.addEventListener("click", async () => {
+    const profile = {
+      full_name: document.getElementById("profileName").value.trim(),
+      age: Number(document.getElementById("profileAge").value),
+      gender: getPillValue("gender"),
+      height_cm: Number(document.getElementById("profileHeight").value),
+      weight_kg: Number(document.getElementById("profileWeight").value),
+      activity_level: getPillValue("activity"),
+      goal: getPillValue("goal")
+    };
+
+    if (!profile.full_name || !profile.age || !profile.height_cm || !profile.weight_kg) {
+      setStatus("profileStatus", "Please complete the required profile details.", true);
+      return;
+    }
+
+    try {
+      setStatus("profileStatus", "Saving profile and recalculating nutrition targets...");
+      await api(`/api/profile/${getUserId()}`, {
+        method: "PUT",
+        body: JSON.stringify(profile)
+      });
+      setStatus("profileStatus", "Profile saved.");
+      window.location.href = "dashboard.htm";
+    } catch (error) {
+      setStatus("profileStatus", error.message, true);
+    }
+  });
+}
+
+loadProfile();
+
+// ======================= Dashboard Page =======================
+
+async function loadDashboard() {
+  if (!document.getElementById("dashboardConsumed")) return;
+
+  try {
+    const dashboardDate = getLocalDateString();
+    const dashboard = await api(`/api/dashboard/${getUserId()}?date=${dashboardDate}`);
+    const consumed = Math.round(dashboard.consumedCalories);
+    const recommended = Math.round(dashboard.recommendedCalories);
+    const remaining = recommended - consumed;
+    const percentage = recommended > 0 ? Math.min((consumed / recommended) * 100, 100) : 0;
+
+    document.getElementById("dashboardConsumed").textContent = consumed;
+    document.getElementById("dashboardRecommended").textContent = recommended;
+    document.getElementById("dashboardMeals").textContent = dashboard.mealsLogged;
+    document.getElementById("dashboardPlan").textContent = `${dashboard.plan} Plan`;
+    document.getElementById("healthSummaryDisplay").textContent = dashboard.summary;
+    document.getElementById("dashboardCaloriesNote").textContent = remaining >= 0
+      ? `${remaining} kcal remaining for today`
+      : `${Math.abs(remaining)} kcal above recommended intake`;
+    document.getElementById("dashboardProgressFill").style.width = `${percentage}%`;
+  } catch (error) {
+    document.getElementById("healthSummaryDisplay").textContent = error.message;
+  }
+}
+
+loadDashboard();
+
+// ======================= Food Log Page =======================
+
+let selectedFoodResults = [];
+let foodSearchTimer;
+let selectedFoodIndex = "";
+
+function foodOptionLabel(food) {
+  const brand = food.brand && food.brand !== "Local Database" ? ` - ${food.brand}` : "";
+  return `${food.food_name}${brand} (${formatNumber(food.calories_per_100g)} kcal / 100g)`;
+}
+
+async function loadFoods(searchTerm = "rice") {
+  const select = document.getElementById("foodItem");
+  if (!select) return;
+
+  try {
+    setStatus("foodLogStatus", searchTerm ? "Searching food database..." : "");
+    const path = searchTerm
+      ? `/api/foods/search?q=${encodeURIComponent(searchTerm)}`
+      : "/api/foods";
+    const foods = await api(path);
+    selectedFoodResults = foods;
+    selectedFoodIndex = "";
+    select.innerHTML = '<option value="">Select Food Item</option>';
+    foods.forEach((food, index) => {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = foodOptionLabel(food);
+      select.appendChild(option);
+    });
+    renderFoodSearchResults(foods);
+
+    setStatus(
+      "foodLogStatus",
+      foods.length ? `${foods.length} food options loaded.` : "No food found. Try another search term.",
+      !foods.length
+    );
+  } catch (error) {
+    select.innerHTML = '<option value="">Could not load foods</option>';
+    renderFoodSearchResults([]);
+    setStatus("foodLogStatus", error.message, true);
+  }
+}
+
+function renderFoodSearchResults(foods) {
+  const results = document.getElementById("foodResults");
+  if (!results) return;
+
+  results.innerHTML = "";
+
+  if (!foods.length) {
+    results.innerHTML = '<div class="food-result-empty">No matching foods yet. Try typing rice, oats, banana, milk, egg, chicken, paneer, or protein.</div>';
     return;
   }
 
-  const subscription = getStoredSubscription();
-  const planDetails = getPlanDetails(subscription.plan);
-  const autoRenew = subscription.autoRenew !== false;
-  const benefitsList = document.getElementById("manageBenefitsList");
+  foods.slice(0, 12).forEach((food, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "food-result-item";
+    button.dataset.index = String(index);
 
-  managePlanName.textContent = subscription.plan + " Plan";
-  document.getElementById("managePlanDescription").textContent = planDetails.description;
-  document.getElementById("managePlanStatus").textContent = subscription.paymentStatus;
-  document.getElementById("managePlanPrice").textContent = planDetails.price;
-  document.getElementById("manageStartDate").textContent = formatSubscriptionDate(subscription.startDate);
-  document.getElementById("manageNextBillingDate").textContent = formatSubscriptionDate(subscription.endDate);
-  document.getElementById("manageAutoRenewStatus").textContent = autoRenew ? "On" : "Off";
-  document.getElementById("manageAutoRenewBadge").textContent = autoRenew ? "Auto Renew On" : "Auto Renew Off";
+    const details = document.createElement("span");
+    const name = document.createElement("strong");
+    const source = document.createElement("small");
+    const macros = document.createElement("span");
+
+    name.textContent = food.food_name;
+    source.textContent = food.brand || food.source || "Food database";
+    macros.className = "food-result-macros";
+    macros.textContent = `${formatNumber(food.calories_per_100g)} kcal / 100g`;
+
+    details.append(name, source);
+    button.append(details, macros);
+    results.appendChild(button);
+  });
+}
+
+function selectFood(index) {
+  const select = document.getElementById("foodItem");
+  const search = document.getElementById("foodSearch");
+  const results = document.getElementById("foodResults");
+  const food = selectedFoodResults[Number(index)];
+
+  if (!food) return;
+
+  selectedFoodIndex = String(index);
+  if (select) select.value = selectedFoodIndex;
+  if (search) search.value = foodOptionLabel(food);
+
+  document.querySelectorAll(".food-result-item").forEach(item => {
+    item.classList.toggle("selected", item.dataset.index === selectedFoodIndex);
+  });
+
+  if (results) results.classList.add("collapsed");
+  setStatus("foodLogStatus", `Selected ${food.food_name}.`);
+}
+
+function renderFoodLogs(logs) {
+  const tableBody = document.getElementById("foodLogTableBody");
+  if (!tableBody) return;
+
+  tableBody.innerHTML = "";
+
+  if (!logs.length) {
+    tableBody.innerHTML = '<tr id="emptyRow"><td colspan="8">No food items added yet.</td></tr>';
+    return;
+  }
+
+  logs.forEach(log => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${log.food_name}</td>
+      <td>${formatNumber(log.quantity_g)} g</td>
+      <td>${log.meal_type}</td>
+      <td>${formatNumber(log.calories)} kcal</td>
+      <td>${formatNumber(log.protein_g)} g</td>
+      <td>${formatNumber(log.carbs_g)} g</td>
+      <td>${formatNumber(log.fat_g)} g</td>
+      <td>${formatDate(log.log_date)}</td>
+    `;
+    tableBody.appendChild(row);
+  });
+}
+
+async function loadFoodLogs() {
+  if (!document.getElementById("foodLogTableBody")) return;
+
+  try {
+    const logs = await api(`/api/food-logs/${getUserId()}`);
+    renderFoodLogs(logs);
+  } catch (error) {
+    setStatus("foodLogStatus", error.message, true);
+  }
+}
+
+const addFoodBtn = document.getElementById("addFoodBtn");
+const foodSearchInput = document.getElementById("foodSearch");
+const foodSelectInput = document.getElementById("foodItem");
+const foodResults = document.getElementById("foodResults");
+
+if (foodSearchInput) {
+  foodSearchInput.addEventListener("focus", () => {
+    if (foodResults) foodResults.classList.remove("collapsed");
+  });
+
+  foodSearchInput.addEventListener("input", () => {
+    const searchTerm = foodSearchInput.value.trim();
+    clearTimeout(foodSearchTimer);
+    selectedFoodIndex = "";
+    if (foodSelectInput) foodSelectInput.value = "";
+    if (foodResults) foodResults.classList.remove("collapsed");
+
+    if (searchTerm.length < 2) {
+      renderFoodSearchResults(selectedFoodResults);
+      setStatus("foodLogStatus", "Type at least 2 letters to search foods.");
+      return;
+    }
+
+    foodSearchTimer = setTimeout(() => loadFoods(searchTerm), 450);
+  });
+}
+
+if (foodSelectInput) {
+  foodSelectInput.addEventListener("change", () => selectFood(foodSelectInput.value));
+}
+
+if (foodResults) {
+  foodResults.addEventListener("click", event => {
+    const button = event.target.closest(".food-result-item");
+    if (!button) return;
+    selectFood(button.dataset.index);
+  });
+}
+
+if (addFoodBtn) {
+  const logDateInput = document.getElementById("logDate");
+  if (logDateInput && !logDateInput.value) logDateInput.value = getLocalDateString();
+
+  addFoodBtn.addEventListener("click", async () => {
+    const selectedIndex = selectedFoodIndex || document.getElementById("foodItem").value;
+    const selectedFood = selectedFoodResults[Number(selectedIndex)];
+    const quantityG = Number(document.getElementById("quantity").value);
+    const mealType = document.getElementById("mealType").value;
+    const logDate = document.getElementById("logDate").value;
+
+    if (!selectedFood || !quantityG || !mealType) {
+      setStatus("foodLogStatus", "Please fill all fields.", true);
+      return;
+    }
+
+    try {
+      await api("/api/food-logs", {
+        method: "POST",
+        body: JSON.stringify({
+          userId: getUserId(),
+          foodId: selectedFood.food_id || null,
+          food: selectedFood.food_id ? null : selectedFood,
+          quantityG,
+          mealType,
+          logDate
+        })
+      });
+      document.getElementById("quantity").value = "";
+      document.getElementById("mealType").value = "";
+      setStatus("foodLogStatus", "Food added to MySQL log.");
+      await loadFoodLogs();
+    } catch (error) {
+      setStatus("foodLogStatus", error.message, true);
+    }
+  });
+}
+
+loadFoods();
+loadFoodLogs();
+
+// ======================= Medical History Page =======================
+
+function renderMedicalRecords(records) {
+  const tableBody = document.getElementById("medicalTableBody");
+  if (!tableBody) return;
+
+  tableBody.innerHTML = "";
+
+  if (!records.length) {
+    tableBody.innerHTML = '<tr id="medicalEmptyRow"><td colspan="3">No medical records added yet.</td></tr>';
+    return;
+  }
+
+  records.forEach(record => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${record.condition_name}</td>
+      <td>${record.dietary_restriction}</td>
+      <td>${record.notes || ""}</td>
+    `;
+    tableBody.appendChild(row);
+  });
+}
+
+async function loadMedicalRecords() {
+  if (!document.getElementById("medicalTableBody")) return;
+
+  try {
+    renderMedicalRecords(await api(`/api/medical-records/${getUserId()}`));
+  } catch (error) {
+    setStatus("medicalStatus", error.message, true);
+  }
+}
+
+const addMedicalBtn = document.getElementById("addMedicalBtn");
+
+if (addMedicalBtn) {
+  addMedicalBtn.addEventListener("click", async () => {
+    const conditionName = document.getElementById("condition").value.trim();
+    const dietaryRestriction = document.getElementById("restriction").value.trim();
+    const notes = document.getElementById("notes").value.trim();
+
+    if (!conditionName || !dietaryRestriction) {
+      setStatus("medicalStatus", "Please enter condition and dietary restriction.", true);
+      return;
+    }
+
+    try {
+      await api("/api/medical-records", {
+        method: "POST",
+        body: JSON.stringify({ userId: getUserId(), conditionName, dietaryRestriction, notes })
+      });
+      document.getElementById("condition").value = "";
+      document.getElementById("restriction").value = "";
+      document.getElementById("notes").value = "";
+      setStatus("medicalStatus", "Medical record saved.");
+      await loadMedicalRecords();
+    } catch (error) {
+      setStatus("medicalStatus", error.message, true);
+    }
+  });
+}
+
+loadMedicalRecords();
+
+// ======================= Recommendations Page =======================
+
+async function loadRecommendations() {
+  if (!document.getElementById("displayCalories")) return;
+
+  try {
+    const recommendation = await api(`/api/recommendations/${getUserId()}`);
+    if (!recommendation) return;
+
+    document.getElementById("displayCalories").textContent = recommendation.recommended_calories;
+    document.getElementById("displayProtein").textContent = recommendation.protein_g;
+    document.getElementById("displayCarbs").textContent = recommendation.carbs_g;
+    document.getElementById("displayFat").textContent = recommendation.fat_g;
+
+    const notesList = document.getElementById("recommendationNotesList");
+    notesList.innerHTML = "";
+    const notes = recommendation.notes?.length
+      ? recommendation.notes
+      : ["Complete your profile and medical history to improve recommendations."];
+
+    notes.forEach(note => {
+      const noteItem = document.createElement("div");
+      noteItem.className = "recommendation-note-item";
+      noteItem.textContent = note;
+      notesList.appendChild(noteItem);
+    });
+  } catch (error) {
+    document.getElementById("recommendationNotesList").innerHTML =
+      `<div class="recommendation-note-item">${error.message}</div>`;
+  }
+}
+
+loadRecommendations();
+
+// ======================= Subscription Pages =======================
+
+function normalizePlan(plan) {
+  return {
+    name: plan.plan_name,
+    description: plan.description,
+    durationDays: plan.duration_days,
+    price: `Rs. ${formatNumber(plan.price)}`,
+    rawPrice: Number(plan.price)
+  };
+}
+
+async function getSubscriptionState() {
+  const [plans, subscription] = await Promise.all([
+    api("/api/subscription-plans"),
+    api(`/api/subscriptions/${getUserId()}`)
+  ]);
+
+  return {
+    plans: plans.map(normalizePlan),
+    subscription
+  };
+}
+
+async function upgradeSubscription(planName) {
+  await api("/api/subscriptions", {
+    method: "POST",
+    body: JSON.stringify({ userId: getUserId(), planName })
+  });
+}
+
+async function updateSubscription(subscriptionId, body) {
+  await api(`/api/subscriptions/${subscriptionId}`, {
+    method: "PATCH",
+    body: JSON.stringify(body)
+  });
+}
+
+async function renderSubscriptionPage() {
+  const currentPlanName = document.getElementById("currentPlanName");
+  if (!currentPlanName) return;
+
+  const { plans, subscription } = await getSubscriptionState();
+  const currentPlan = subscription?.plan_name || "Free";
+  const currentPlanDetails = plans.find(plan => plan.name === currentPlan) || plans[0];
+
+  currentPlanName.textContent = currentPlan;
+  document.getElementById("currentPlanDescription").textContent = currentPlanDetails?.description || "";
+  document.getElementById("subscriptionStartDate").textContent = formatDate(subscription?.start_date);
+  document.getElementById("subscriptionEndDate").textContent = formatDate(subscription?.end_date);
+  document.getElementById("paymentStatus").textContent = subscription?.payment_status || "Active";
+  document.getElementById("paymentStatusNote").textContent = "Latest payment data is stored in MySQL.";
+  document.getElementById("subscriptionHeroStatus").textContent = `${subscription?.payment_status || "Active"} Subscription`;
+  document.getElementById("currentPlanBadge").textContent = "Active Plan";
+
+  const planLevel = plans.findIndex(plan => plan.name === currentPlan);
+  document.querySelectorAll(".subscription-plan-card").forEach(card => {
+    const button = card.querySelector(".subscription-action-btn");
+    const cardLevel = plans.findIndex(plan => plan.name === card.dataset.plan);
+    const isCurrent = card.dataset.plan === currentPlan;
+    card.classList.toggle("active", isCurrent);
+    button.disabled = isCurrent || cardLevel < planLevel;
+    button.textContent = isCurrent ? "Current Plan" : `Choose ${card.dataset.plan}`;
+  });
+}
+
+document.querySelectorAll(".subscription-action-btn").forEach(button => {
+  button.addEventListener("click", async () => {
+    await upgradeSubscription(button.dataset.plan);
+    await renderSubscriptionPage();
+    await renderManagePlanPage();
+  });
+});
+
+async function renewCurrentSubscription() {
+  const { subscription } = await getSubscriptionState();
+  if (!subscription) return;
+  await updateSubscription(subscription.subscription_id, { renewDays: subscription.duration_days || 30 });
+}
+
+const renewSubscriptionBtn = document.getElementById("renewSubscriptionBtn");
+if (renewSubscriptionBtn) {
+  renewSubscriptionBtn.addEventListener("click", async () => {
+    await renewCurrentSubscription();
+    await renderSubscriptionPage();
+  });
+}
+
+async function renderManagePlanPage() {
+  const managePlanName = document.getElementById("managePlanName");
+  if (!managePlanName) return;
+
+  const { subscription } = await getSubscriptionState();
+  if (!subscription) return;
+
+  managePlanName.textContent = `${subscription.plan_name} Plan`;
+  document.getElementById("managePlanDescription").textContent = subscription.description;
+  document.getElementById("managePlanStatus").textContent = subscription.payment_status;
+  document.getElementById("managePlanPrice").textContent = `Rs. ${formatNumber(subscription.price)}`;
+  document.getElementById("manageStartDate").textContent = formatDate(subscription.start_date);
+  document.getElementById("manageNextBillingDate").textContent = formatDate(subscription.end_date);
+  document.getElementById("manageAutoRenewStatus").textContent = subscription.auto_renew ? "On" : "Off";
+  document.getElementById("manageAutoRenewBadge").textContent = subscription.auto_renew ? "Auto Renew On" : "Auto Renew Off";
   document.getElementById("managePlanHeroStatus").textContent =
-    subscription.paymentStatus === "Active" ? "Plan Active" : "Plan Needs Attention";
+    subscription.payment_status === "Active" ? "Plan Active" : "Plan Needs Attention";
 
+  const benefits = {
+    Free: ["Food log access", "Basic calorie tracking", "Profile setup"],
+    Basic: ["Everything in Free", "Diet recommendations", "Medical history support", "Monthly nutrition summary"],
+    Premium: ["Everything in Basic", "Advanced plan insights", "Priority renewal benefits", "Complete health panel access"]
+  }[subscription.plan_name] || [];
+
+  const benefitsList = document.getElementById("manageBenefitsList");
   benefitsList.innerHTML = "";
-
-  planDetails.benefits.forEach(benefit => {
-    const benefitItem = document.createElement("div");
-    benefitItem.className = "manage-benefit-item";
-    benefitItem.textContent = benefit;
-    benefitsList.appendChild(benefitItem);
+  benefits.forEach(benefit => {
+    const item = document.createElement("div");
+    item.className = "manage-benefit-item";
+    item.textContent = benefit;
+    benefitsList.appendChild(item);
   });
 }
 
 const toggleAutoRenewBtn = document.getElementById("toggleAutoRenewBtn");
-
 if (toggleAutoRenewBtn) {
-  toggleAutoRenewBtn.addEventListener("click", () => {
-    const subscription = getStoredSubscription();
-    subscription.autoRenew = subscription.autoRenew === false;
-    saveSubscription(subscription);
-    renderManagePlanPage();
+  toggleAutoRenewBtn.addEventListener("click", async () => {
+    const { subscription } = await getSubscriptionState();
+    await updateSubscription(subscription.subscription_id, { autoRenew: !subscription.auto_renew });
+    await renderManagePlanPage();
   });
 }
 
 const manageRenewBtn = document.getElementById("manageRenewBtn");
-
 if (manageRenewBtn) {
-  manageRenewBtn.addEventListener("click", renewSubscription);
+  manageRenewBtn.addEventListener("click", async () => {
+    await renewCurrentSubscription();
+    await renderManagePlanPage();
+  });
 }
 
-renderManagePlanPage();
+renderSubscriptionPage().catch(error => setStatus("authStatus", error.message, true));
+renderManagePlanPage().catch(error => setStatus("authStatus", error.message, true));

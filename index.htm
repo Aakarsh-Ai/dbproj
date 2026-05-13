@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -9,40 +10,43 @@
 
 <div class="main">
   <div class="left">
-    <H1 class="tag">Nutri<Span>Track</Span></H1>
+    <h1 class="tag">Nutri<span>Track</span></h1>
     <h1>Track every <span>bite</span> you take.</h1>
     <p class="desc">
-      A complete nutrition & health tracker powered by a relational database — log meals, monitor macros, and get personalized diet recommendations.
+      A complete nutrition and health tracker powered by MySQL - log meals, monitor macros, and get personalized diet recommendations.
     </p>
 
     <div class="features">
-      <span>● Calorie Tracking</span>
-      <span>● Macro Analysis</span>
-      <span>● Diet Recommendations</span>
-      <span>● Medical History</span>
-      <span>● Expense Tracking</span>
-      <span>● Subscription Plans</span>
+      <span>Calorie Tracking</span>
+      <span>Macro Analysis</span>
+      <span>Diet Recommendations</span>
+      <span>Medical History</span>
+      <span>Food Database</span>
+      <span>Subscription Plans</span>
     </div>
   </div>
+
   <div class="right">
     <h2>Nutri<span>Track</span></h2>
     <p class="subtitle">Your smart health companion</p>
 
     <div class="tabs">
-      <button class="active">Sign In</button>
-      <button>Register</button>
+      <button class="active" data-auth-mode="login">Sign In</button>
+      <button data-auth-mode="register">Register</button>
     </div>
 
-    <input type="email" placeholder="you@example.com">
-    <input type="password" placeholder="Password">
+    <input type="text" id="authName" class="auth-register-field hidden" placeholder="Full name">
+    <input type="email" id="authEmail" placeholder="you@example.com">
+    <input type="password" id="authPassword" placeholder="Password">
 
-    <button class="login-btn">Sign In →</button>
+    <p class="form-status" id="authStatus"></p>
+
+    <button class="login-btn" id="authSubmitBtn">Sign In -></button>
 
     <div class="divider">or continue as</div>
 
     <button class="demo">Demo Account</button>
   </div>
-
 </div>
 
 <script src="script.js"></script>

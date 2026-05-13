@@ -1,0 +1,18 @@
+{
+  "name": "nutritrack-dbms",
+  "version": "1.0.0",
+  "description": "NutriTrack nutrition logging DBMS project with MySQL and Express.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:init": "mysql -u root -p < db/schema.sql",
+    "db:seed": "mysql -u root -p nutritrack_db < db/seed.sql"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mysql2": "^3.11.5"
+  }
+}

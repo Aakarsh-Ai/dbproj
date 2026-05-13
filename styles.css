@@ -104,6 +104,22 @@ input {
   color: white;
 }
 
+.hidden {
+  display: none !important;
+}
+
+.form-status {
+  min-height: 20px;
+  margin: 8px 0 0;
+  color: #9dff9d;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.form-status.error {
+  color: #ff9f9f;
+}
+
 .login-btn {
   margin-top: 15px;
   padding: 12px;
@@ -127,6 +143,32 @@ input {
   background: transparent;
   color: white;
   cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.65;
+}
+
+@media (max-width: 900px) {
+  .main {
+    min-height: 100vh;
+    height: auto;
+    flex-direction: column;
+  }
+
+  .left,
+  .right {
+    width: auto;
+    padding: 32px 22px;
+  }
+
+  .left h1 {
+    font-size: 42px;
+  }
+
+  .form-row {
+    flex-direction: column;
+  }
 }
 */
 
@@ -237,6 +279,22 @@ input {
   color: white;
   width: 100%;      
   box-sizing: border-box;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.form-status {
+  min-height: 20px;
+  margin: 8px 0 0;
+  color: #9dff9d;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.form-status.error {
+  color: #ff9f9f;
 }
 
 .login-btn {
@@ -498,6 +556,80 @@ input {
 
 .foodlog-input:focus {
   outline: 1px solid #6eff7b;
+}
+
+.food-source-note {
+  margin: 0 0 6px;
+  color: #8fb89f;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.food-results {
+  display: grid;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 8px 0 4px;
+  padding-right: 4px;
+}
+
+.food-results.collapsed {
+  display: none;
+}
+
+.food-result-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(110, 255, 123, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+  color: white;
+  cursor: pointer;
+  text-align: left;
+}
+
+.food-result-item:hover,
+.food-result-item.selected {
+  border-color: #6eff7b;
+  background: rgba(110, 255, 123, 0.12);
+}
+
+.food-result-item span:first-child {
+  min-width: 0;
+}
+
+.food-result-item strong,
+.food-result-item small {
+  display: block;
+}
+
+.food-result-item strong {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.food-result-item small,
+.food-result-macros,
+.food-result-empty {
+  color: #b5cbbf;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.food-result-macros {
+  white-space: nowrap;
+  color: #9dff9d;
+}
+
+.food-result-empty {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .foodlog-input option {
