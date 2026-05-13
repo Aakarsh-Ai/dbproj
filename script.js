@@ -252,3 +252,246 @@ function saveProfile() {
   // OPTIONAL: redirect to dashboard
    window.location.href = "dashboard.htm";
 }
+
+// ======================= Subscription Page =======================
+
+const subscriptionPlans = [
+  {
+    name: "Free",
+    description: "Basic meal logging and daily calorie overview.",
+    durationDays: 30,
+    price: "Rs. 0",
+    benefits: [
+      "Food log access",
+      "Basic calorie tracking",
+      "Profile setup"
+    ]
+  },
+  {
+    name: "Basic",
+    description: "Diet recommendations with medical history support.",
+    durationDays: 30,
+    price: "Rs. 199",
+    benefits: [
+      "Everything in Free",
+      "Diet recommendations",
+      "Medical history support",
+      "Monthly nutrition summary"
+    ]
+  },
+  {
+    name: "Premium",
+    description: "Advanced nutrition guidance enabled.",
+    durationDays: 30,
+    price: "Rs. 499",
+    benefits: [
+      "Everything in Basic",
+      "Advanced plan insights",
+      "Priority renewal benefits",
+      "Complete health panel access",
+      "Personalized nutrition guidance"
+    ]
+  }
+];
+
+function formatSubscriptionDate(dateValue) {
+  const date = new Date(dateValue);
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric"
+  });
+}
+
+function addDays(dateValue, days) {
+  const date = new Date(dateValue);
+  date.setDate(date.getDate() + days);
+  return date.toISOString();
+}
+
+function getStoredSubscription() {
+  const storedSubscription = localStorage.getItem("nutriTrackSubscription");
+
+  if (storedSubscription) {
+    return JSON.parse(storedSubscription);
+  }
+
+  const today = new Date().toISOString();
+
+  return {
+    plan: "Free",
+    startDate: today,
+    endDate: addDays(today, 30),
+    paymentStatus: "Active",
+    autoRenew: true
+  };
+}
+
+function saveSubscription(subscription) {
+  localStorage.setItem("nutriTrackSubscription", JSON.stringify(subscription));
+}
+
+function getPlanDetails(planName) {
+  return subscriptionPlans.find(plan => plan.name === planName) || subscriptionPlans[0];
+}
+
+function getPlanLevel(planName) {
+  return subscriptionPlans.findIndex(plan => plan.name === planName);
+}
+
+function renderDashboardSubscriptionPlan() {
+  const dashboardPlan = document.getElementById("dashboardPlan");
+
+  if (!dashboardPlan) {
+    return;
+  }
+
+  const subscription = getStoredSubscription();
+  dashboardPlan.textContent = subscription.plan + " Plan";
+}
+
+function renderSubscriptionPage() {
+  const currentPlanName = document.getElementById("currentPlanName");
+
+  if (!currentPlanName) {
+    renderDashboardSubscriptionPlan();
+    renderManagePlanPage();
+    return;
+  }
+
+  const subscription = getStoredSubscription();
+  const planDetails = getPlanDetails(subscription.plan);
+  const statusIsActive = subscription.paymentStatus === "Active";
+
+  currentPlanName.textContent = subscription.plan;
+  document.getElementById("currentPlanDescription").textContent = planDetails.description;
+  document.getElementById("subscriptionStartDate").textContent = formatSubscriptionDate(subscription.startDate);
+  document.getElementById("subscriptionEndDate").textContent = formatSubscriptionDate(subscription.endDate);
+  document.getElementById("paymentStatus").textContent = subscription.paymentStatus;
+  document.getElementById("paymentStatusNote").textContent = statusIsActive
+    ? "Your payment is up to date."
+    : "Renew your subscription to reactivate plan benefits.";
+  document.getElementById("subscriptionHeroStatus").textContent = statusIsActive
+    ? "Subscription Active"
+    : "Subscription Needs Attention";
+  document.getElementById("currentPlanBadge").textContent = statusIsActive
+    ? "Active Plan"
+    : subscription.paymentStatus;
+
+  document.querySelectorAll(".subscription-plan-card").forEach(card => {
+    const isCurrentPlan = card.dataset.plan === subscription.plan;
+    const isHigherPlan = getPlanLevel(card.dataset.plan) > getPlanLevel(subscription.plan);
+    const button = card.querySelector(".subscription-action-btn");
+
+    card.classList.toggle("active", isCurrentPlan);
+
+    if (isCurrentPlan) {
+      button.textContent = "Current Plan";
+      button.disabled = true;
+    } else if (isHigherPlan) {
+      button.textContent = "Upgrade to " + card.dataset.plan;
+      button.disabled = false;
+    } else {
+      button.textContent = "Included in " + subscription.plan;
+      button.disabled = true;
+    }
+  });
+}
+
+function upgradeSubscription(planName) {
+  const today = new Date().toISOString();
+  const planDetails = getPlanDetails(planName);
+
+  const subscription = {
+    plan: planName,
+    startDate: today,
+    endDate: addDays(today, planDetails.durationDays),
+    paymentStatus: "Active",
+    autoRenew: true
+  };
+
+  saveSubscription(subscription);
+  renderSubscriptionPage();
+}
+
+function renewSubscription() {
+  const subscription = getStoredSubscription();
+  const planDetails = getPlanDetails(subscription.plan);
+  const today = new Date().toISOString();
+  const renewalBaseDate = new Date(subscription.endDate) > new Date()
+    ? subscription.endDate
+    : today;
+
+  subscription.endDate = addDays(renewalBaseDate, planDetails.durationDays);
+  subscription.paymentStatus = "Active";
+
+  saveSubscription(subscription);
+  renderSubscriptionPage();
+}
+
+document.querySelectorAll(".subscription-action-btn").forEach(button => {
+  button.addEventListener("click", () => {
+    upgradeSubscription(button.dataset.plan);
+  });
+});
+
+const renewSubscriptionBtn = document.getElementById("renewSubscriptionBtn");
+
+if (renewSubscriptionBtn) {
+  renewSubscriptionBtn.addEventListener("click", renewSubscription);
+}
+
+renderSubscriptionPage();
+
+function renderManagePlanPage() {
+  const managePlanName = document.getElementById("managePlanName");
+
+  if (!managePlanName) {
+    return;
+  }
+
+  const subscription = getStoredSubscription();
+  const planDetails = getPlanDetails(subscription.plan);
+  const autoRenew = subscription.autoRenew !== false;
+  const benefitsList = document.getElementById("manageBenefitsList");
+
+  managePlanName.textContent = subscription.plan + " Plan";
+  document.getElementById("managePlanDescription").textContent = planDetails.description;
+  document.getElementById("managePlanStatus").textContent = subscription.paymentStatus;
+  document.getElementById("managePlanPrice").textContent = planDetails.price;
+  document.getElementById("manageStartDate").textContent = formatSubscriptionDate(subscription.startDate);
+  document.getElementById("manageNextBillingDate").textContent = formatSubscriptionDate(subscription.endDate);
+  document.getElementById("manageAutoRenewStatus").textContent = autoRenew ? "On" : "Off";
+  document.getElementById("manageAutoRenewBadge").textContent = autoRenew ? "Auto Renew On" : "Auto Renew Off";
+  document.getElementById("managePlanHeroStatus").textContent =
+    subscription.paymentStatus === "Active" ? "Plan Active" : "Plan Needs Attention";
+
+  benefitsList.innerHTML = "";
+
+  planDetails.benefits.forEach(benefit => {
+    const benefitItem = document.createElement("div");
+    benefitItem.className = "manage-benefit-item";
+    benefitItem.textContent = benefit;
+    benefitsList.appendChild(benefitItem);
+  });
+}
+
+const toggleAutoRenewBtn = document.getElementById("toggleAutoRenewBtn");
+
+if (toggleAutoRenewBtn) {
+  toggleAutoRenewBtn.addEventListener("click", () => {
+    const subscription = getStoredSubscription();
+    subscription.autoRenew = subscription.autoRenew === false;
+    saveSubscription(subscription);
+    renderManagePlanPage();
+  });
+}
+
+const manageRenewBtn = document.getElementById("manageRenewBtn");
+
+if (manageRenewBtn) {
+  manageRenewBtn.addEventListener("click", renewSubscription);
+}
+
+renderManagePlanPage();
