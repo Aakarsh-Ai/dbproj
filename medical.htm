@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Medical History - NutriTrack</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="medical-page">
+    <div class="medical-container">
+      <div class="medical-header">
+        <h1>Medical <span>History</span></h1>
+        <p class="medical-subtitle">
+          Add medical conditions and dietary restrictions to personalize diet recommendations.
+        </p>
+      </div>
+
+      <div class="medical-card">
+        <h2>Add Medical Details</h2>
+
+        <div class="medical-form">
+          <label for="condition">Medical Condition</label>
+          <input type="text" id="condition" class="medical-input" placeholder="Enter condition name">
+
+          <label for="restriction">Dietary Restriction</label>
+          <input type="text" id="restriction" class="medical-input" placeholder="Enter dietary restriction">
+
+          <label for="notes">Notes</label>
+          <textarea id="notes" class="medical-input medical-textarea" placeholder="Enter short notes"></textarea>
+
+          <div class="medical-buttons">
+            <button id="addMedicalBtn" class="login-btn">Add</button>
+            <a href="dashboard.htm" class="medical-back-btn">Back</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="medical-table-card">
+        <h2>Medical Records</h2>
+        <div class="medical-table-wrapper">
+          <table class="medical-table">
+            <thead>
+              <tr>
+                <th>Condition</th>
+                <th>Dietary Restriction</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="medicalTableBody">
+              <tr id="medicalEmptyRow">
+                <td colspan="3">No medical records added yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

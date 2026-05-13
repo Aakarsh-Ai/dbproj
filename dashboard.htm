@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NutriTrack Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="nt-dashboard-page">
+    <div class="nt-dashboard-container">
+
+      <div class="nt-dashboard-hero">
+        <div class="nt-dashboard-hero-text">
+          <p class="nt-dashboard-tag">NutriTrack Health Panel</p>
+          <h1>Welcome to NutriTrack Dashboard</h1>
+          <p class="nt-dashboard-subtitle">
+            Track your nutrition, view your health summary, and manage your diet details in one place.
+          </p>
+        </div>
+
+        <div class="nt-dashboard-hero-side">
+          <div class="nt-mini-status">
+            <span class="nt-status-dot"></span>
+            <span>Health Tracking Active</span>
+          </div>
+          <a href="subscription.html" class="nt-dashboard-plan-btn">Manage Plan</a>
+        </div>
+      </div>
+
+      <div class="nt-dashboard-highlight">
+        <div class="nt-highlight-card">
+          <p class="nt-highlight-label">Today's Focus</p>
+          <h2 id="healthSummaryDisplay">Stay consistent with meals and hydration today</h2>
+        </div>
+      </div>
+
+      <div class="nt-summary-grid">
+        <div class="nt-summary-card nt-summary-card-main">
+          <p class="nt-card-label">Daily Calorie Intake</p>
+          <h3><span id="dashboardConsumed">1450</span> / <span id="dashboardRecommended">2000</span> kcal</h3>
+          <p class="nt-card-note" id="dashboardCaloriesNote">550 kcal remaining for today</p>
+          <div class="nt-progress-bar">
+            <div class="nt-progress-fill" id="dashboardProgressFill" style="width: 72%;"></div>
+          </div>
+        </div>
+
+        <div class="nt-summary-card">
+          <p class="nt-card-label">Meals Logged</p>
+          <h3><span id="dashboardMeals">3</span> Meals</h3>
+          <p class="nt-card-note">Breakfast, Lunch and Snack tracked today</p>
+        </div>
+
+        <div class="nt-summary-card">
+          <p class="nt-card-label">Active Subscription</p>
+          <h3 id="dashboardPlan">Premium Plan</h3>
+          <p class="nt-card-note">Advanced nutrition guidance enabled</p>
+        </div>
+      </div>
+
+      <div class="nt-section-head">
+        <h2>Quick Actions</h2>
+        <p>Use these shortcuts to manage your NutriTrack project easily.</p>
+      </div>
+
+      <div class="nt-action-grid">
+        <a href="foodlog.htm" class="nt-action-card">
+          <div class="nt-action-icon">+</div>
+          <h3>Log Food</h3>
+          <p>Add meals and calculate calories from your food intake.</p>
+        </a>
+
+        <a href="recommendation.htm" class="nt-action-card">
+          <div class="nt-action-icon">R</div>
+          <h3>Diet Recommendation</h3>
+          <p>View nutrition targets and personalized diet notes.</p>
+        </a>
+
+        <a href="medical.htm" class="nt-action-card">
+          <div class="nt-action-icon">M</div>
+          <h3>Medical History</h3>
+          <p>Add conditions and dietary restrictions for better guidance.</p>
+        </a>
+
+        <a href="subscription.html" class="nt-action-card">
+          <div class="nt-action-icon">S</div>
+          <h3>Subscription</h3>
+          <p>Check your active plan and manage your NutriTrack access.</p>
+        </a>
+      </div>
+
+      <div class="nt-dashboard-bottom">
+        <div class="nt-bottom-card">
+          <h2>Health Summary</h2>
+          <p>
+            Keep meals balanced, drink enough water, and follow your recommendation notes regularly.
+          </p>
+        </div>
+
+        <div class="nt-bottom-card">
+          <h2>Project Overview</h2>
+          <p>
+            This dashboard helps connect food logging, medical history, recommendations, and subscription details in one DBMS mini project.
+          </p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

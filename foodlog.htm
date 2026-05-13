@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Food Log - NutriTrack</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="foodlog-page">
+    <div class="foodlog-container">
+      <div class="foodlog-header">
+        <h1>Nutri<span>Track</span></h1>
+        <p class="foodlog-subtitle">Log your meals and track calories easily</p>
+      </div>
+
+      <div class="foodlog-card">
+        <h2>Food Log</h2>
+
+        <div class="foodlog-form">
+          <label for="foodItem">Food Item</label>
+          <select id="foodItem" class="foodlog-input">
+            <option value="">Select Food Item</option>
+            <option value="Apple">Apple</option>
+            <option value="Rice">Rice</option>
+            <option value="Milk">Milk</option>
+            <option value="Egg">Egg</option>
+            <option value="Chicken">Chicken</option>
+            <option value="Banana">Banana</option>
+          </select>
+
+          <label for="quantity">Quantity (grams)</label>
+          <input type="number" id="quantity" class="foodlog-input" placeholder="Enter quantity in grams" min="1">
+
+          <label for="mealType">Meal Type</label>
+          <select id="mealType" class="foodlog-input">
+            <option value="">Select Meal Type</option>
+            <option value="Breakfast">Breakfast</option>
+            <option value="Lunch">Lunch</option>
+            <option value="Dinner">Dinner</option>
+            <option value="Snack">Snack</option>
+          </select>
+
+          <div class="foodlog-buttons">
+            <button id="addFoodBtn" class="login-btn">Add Food</button>
+            <a href="dashboard.htm" class="back-btn">Back</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="foodlog-table-card">
+        <h2>Logged Food Items</h2>
+        <div class="table-wrapper">
+          <table class="foodlog-table">
+            <thead>
+              <tr>
+                <th>Food Item</th>
+                <th>Quantity (g)</th>
+                <th>Meal Type</th>
+                <th>Calories</th>
+              </tr>
+            </thead>
+            <tbody id="foodLogTableBody">
+              <tr id="emptyRow">
+                <td colspan="4">No food items added yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
