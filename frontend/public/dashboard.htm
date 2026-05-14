@@ -24,7 +24,10 @@
             <span class="nt-status-dot"></span>
             <span>Health Tracking Active</span>
           </div>
-          <a href="manage-plan.htm" class="nt-dashboard-plan-btn">Manage Plan</a>
+          <div class="nt-dashboard-hero-actions">
+            <a href="manage-plan.htm" class="nt-dashboard-plan-btn">Manage Plan</a>
+            <button type="button" class="nt-dashboard-logout-btn" id="logoutBtn">Logout</button>
+          </div>
         </div>
       </div>
 
@@ -92,9 +95,10 @@
       <div class="nt-dashboard-bottom">
         <div class="nt-bottom-card">
           <h2>Health Summary</h2>
-          <p>
+          <p id="dashboardHealthSummary">
             Keep meals balanced, drink enough water, and follow your recommendation notes regularly.
           </p>
+          <div class="nt-health-focus-list" id="dashboardHealthFocusList"></div>
         </div>
 
         <div class="nt-bottom-card">

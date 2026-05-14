@@ -172,7 +172,33 @@ function getConditionGuidance(records) {
   };
 }
 
+function buildDashboardHealthSummary(records) {
+  const guidance = getConditionGuidance(records);
+  const matchedTitles = guidance.conditionGuidance
+    .map(rule => rule.title)
+    .filter(title => title !== generalGuidance.title);
+  const savedConditionNames = uniqueItems(records.map(record => record.condition_name));
+  const titles = matchedTitles.length ? matchedTitles : savedConditionNames;
+  const conditionText = titles.length
+    ? titles.join(", ")
+    : "your general health profile";
+  const prefer = guidance.foodsToPrefer.slice(0, 3).join(", ");
+  const limit = guidance.foodsToLimit.slice(0, 3).join(", ");
+
+  return {
+    focus: titles.length
+      ? `Today's focus for ${conditionText}: prefer ${prefer || "balanced meals"} and limit ${limit || "processed foods"}.`
+      : "Add your medical history to get a condition-specific health summary on the dashboard.",
+    details: titles.length
+      ? `Based on your saved medical history, keep meals aligned with ${conditionText}. Prefer ${prefer || "whole foods"} and be careful with ${limit || "highly processed foods"}.`
+      : "No medical condition is saved yet. Add diabetes, heart issues, thyroid, acidity, anemia, kidney concerns, or other history to personalize this summary.",
+    focusPoints: guidance.notes.slice(0, 3)
+  };
+}
+
 async function ensureDemoUser() {
+  await pool.query("ALTER TABLE medical_records MODIFY dietary_restriction TEXT NOT NULL");
+
   await pool.query(
     "INSERT IGNORE INTO users (user_id, full_name, email, password_hash) VALUES (?, ?, ?, ?)",
     [demoUserId, "Demo User", "demo@nutritrack.local", "demo123"]
@@ -455,6 +481,20 @@ app.post("/api/medical-records", asyncHandler(async (req, res) => {
   res.status(201).json({ recordId: result.insertId });
 }));
 
+app.delete("/api/medical-records/:recordId", asyncHandler(async (req, res) => {
+  const userId = Number(req.query.userId || demoUserId);
+  const [result] = await pool.query(
+    "DELETE FROM medical_records WHERE record_id = ? AND user_id = ?",
+    [req.params.recordId, userId]
+  );
+
+  if (!result.affectedRows) {
+    return res.status(404).json({ message: "Medical record not found for this user." });
+  }
+
+  res.json({ message: "Medical record removed." });
+}));
+
 app.get("/api/recommendations/:userId", asyncHandler(async (req, res) => {
   const [recommendations] = await pool.query(
     `SELECT * FROM nutrition_recommendations
@@ -612,6 +652,12 @@ app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
     [req.params.userId]
   );
 
+  const [medical] = await pool.query(
+    "SELECT condition_name, dietary_restriction, notes FROM medical_records WHERE user_id = ? ORDER BY recorded_at DESC LIMIT 8",
+    [req.params.userId]
+  );
+  const healthSummary = buildDashboardHealthSummary(medical);
+
   const row = summary[0];
   const recommended = profile[0]?.daily_calorie_target || 2000;
 
@@ -624,7 +670,9 @@ app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
     fatG: Number(row.fat_g || 0),
     plan: subscription[0]?.plan_name || "Free",
     date: dashboardDate,
-    summary: `For ${dashboardDate}, you have logged ${Number(row.meals_logged || 0)} meal entries toward a ${recommended} kcal target.`
+    summary: healthSummary.focus,
+    healthSummary: healthSummary.details,
+    healthFocusPoints: healthSummary.focusPoints
   });
 }));
 
@@ -635,6 +683,10 @@ app.get("/", (_req, res) => {
 app.use((err, _req, res, _next) => {
   if (err.code === "ER_DUP_ENTRY") {
     return res.status(409).json({ message: "This record already exists." });
+  }
+
+  if (err.code === "ER_DATA_TOO_LONG") {
+    return res.status(400).json({ message: "One of the entered values is too long for the database column." });
   }
 
   console.error(err);

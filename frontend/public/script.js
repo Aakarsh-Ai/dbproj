@@ -1,4 +1,9 @@
-const API_BASE = window.location.protocol === "file:" ? "http://localhost:3000" : "";
+const API_BASE = (() => {
+  const isBackendOrigin = ["localhost", "127.0.0.1"].includes(window.location.hostname)
+    && window.location.port === "3000";
+
+  return isBackendOrigin ? "" : "http://localhost:3000";
+})();
 const DEMO_USER_ID = 1;
 
 function getUserId() {
@@ -10,11 +15,24 @@ function setUser(user) {
   localStorage.setItem("nutriTrackUserName", user.full_name || user.fullName || "Demo User");
 }
 
+function logoutUser() {
+  localStorage.removeItem("nutriTrackUserId");
+  localStorage.removeItem("nutriTrackUserName");
+  localStorage.removeItem("nutriTrackSelectedPlan");
+  window.location.href = "index.htm";
+}
+
 async function api(path, options = {}) {
-  const response = await fetch(API_BASE + path, {
-    headers: { "Content-Type": "application/json" },
-    ...options
-  });
+  let response;
+
+  try {
+    response = await fetch(API_BASE + path, {
+      headers: { "Content-Type": "application/json" },
+      ...options
+    });
+  } catch (_error) {
+    throw new Error("Cannot connect to backend. Start the app with npm start and open http://localhost:3000.");
+  }
 
   const data = await response.json().catch(() => null);
 
@@ -188,6 +206,24 @@ loadProfile();
 
 // ======================= Dashboard Page =======================
 
+const logoutBtn = document.getElementById("logoutBtn");
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", logoutUser);
+}
+
+function renderDashboardHealthFocus(points) {
+  const list = document.getElementById("dashboardHealthFocusList");
+  if (!list) return;
+
+  list.innerHTML = "";
+  (points || []).forEach(point => {
+    const item = document.createElement("div");
+    item.className = "nt-health-focus-item";
+    item.textContent = point;
+    list.appendChild(item);
+  });
+}
+
 async function loadDashboard() {
   if (!document.getElementById("dashboardConsumed")) return;
 
@@ -204,12 +240,16 @@ async function loadDashboard() {
     document.getElementById("dashboardMeals").textContent = dashboard.mealsLogged;
     document.getElementById("dashboardPlan").textContent = `${dashboard.plan} Plan`;
     document.getElementById("healthSummaryDisplay").textContent = dashboard.summary;
+    document.getElementById("dashboardHealthSummary").textContent = dashboard.healthSummary || dashboard.summary;
+    renderDashboardHealthFocus(dashboard.healthFocusPoints);
     document.getElementById("dashboardCaloriesNote").textContent = remaining >= 0
       ? `${remaining} kcal remaining for today`
       : `${Math.abs(remaining)} kcal above recommended intake`;
     document.getElementById("dashboardProgressFill").style.width = `${percentage}%`;
   } catch (error) {
     document.getElementById("healthSummaryDisplay").textContent = error.message;
+    document.getElementById("dashboardHealthSummary").textContent = error.message;
+    renderDashboardHealthFocus([]);
   }
 }
 
@@ -450,7 +490,7 @@ function renderMedicalRecords(records) {
   tableBody.innerHTML = "";
 
   if (!records.length) {
-    tableBody.innerHTML = '<tr id="medicalEmptyRow"><td colspan="3">No medical records added yet.</td></tr>';
+    tableBody.innerHTML = '<tr id="medicalEmptyRow"><td colspan="4">No medical records added yet.</td></tr>';
     return;
   }
 
@@ -461,6 +501,16 @@ function renderMedicalRecords(records) {
       cell.textContent = value;
       row.appendChild(cell);
     });
+
+    const actionCell = document.createElement("td");
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "medical-remove-btn";
+    removeButton.dataset.recordId = record.record_id;
+    removeButton.textContent = "Remove";
+    actionCell.appendChild(removeButton);
+    row.appendChild(actionCell);
+
     tableBody.appendChild(row);
   });
 }
@@ -477,6 +527,7 @@ async function loadMedicalRecords() {
 
 const addMedicalBtn = document.getElementById("addMedicalBtn");
 const conditionPreset = document.getElementById("conditionPreset");
+const medicalTableBody = document.getElementById("medicalTableBody");
 
 if (conditionPreset) {
   conditionPreset.addEventListener("change", () => {
@@ -524,6 +575,29 @@ if (addMedicalBtn) {
       setStatus("medicalStatus", "Medical record saved. Diet recommendations are updated.");
       await loadMedicalRecords();
     } catch (error) {
+      setStatus("medicalStatus", error.message, true);
+    }
+  });
+}
+
+if (medicalTableBody) {
+  medicalTableBody.addEventListener("click", async event => {
+    const removeButton = event.target.closest(".medical-remove-btn");
+    if (!removeButton) return;
+
+    const recordId = removeButton.dataset.recordId;
+    if (!recordId) return;
+
+    try {
+      removeButton.disabled = true;
+      setStatus("medicalStatus", "Removing medical condition...");
+      await api(`/api/medical-records/${recordId}?userId=${getUserId()}`, {
+        method: "DELETE"
+      });
+      setStatus("medicalStatus", "Medical condition removed. Recommendations are updated.");
+      await loadMedicalRecords();
+    } catch (error) {
+      removeButton.disabled = false;
       setStatus("medicalStatus", error.message, true);
     }
   });

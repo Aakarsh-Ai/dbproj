@@ -63,7 +63,7 @@ CREATE TABLE medical_records (
   record_id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
   condition_name VARCHAR(120) NOT NULL,
-  dietary_restriction VARCHAR(160) NOT NULL,
+  dietary_restriction TEXT NOT NULL,
   notes TEXT,
   recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_medical_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
