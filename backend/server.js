@@ -1,13 +1,14 @@
-require("dotenv").config();
-
 const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const mysql = require("mysql2/promise");
 
+require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
+
 const app = express();
 const port = process.env.PORT || 3000;
 const demoUserId = 1;
+const frontendDir = path.join(__dirname, "..", "frontend", "public");
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || "localhost",
@@ -22,7 +23,7 @@ const pool = mysql.createPool({
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(__dirname));
+app.use(express.static(frontendDir));
 
 function asyncHandler(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -51,6 +52,123 @@ function calculateTargets(profile) {
     protein: Math.round(weight * 1.2),
     carbs: Math.round((calories * 0.5) / 4),
     fat: Math.round((calories * 0.27) / 9)
+  };
+}
+
+const conditionGuidanceRules = [
+  {
+    keywords: ["diabetes", "diabetic", "sugar", "blood sugar", "type 1", "type 2"],
+    title: "Diabetes / Blood Sugar",
+    summary: "Choose low glycemic, high-fiber meals and spread carbohydrates evenly through the day.",
+    prefer: ["Oats", "dal", "beans", "leafy vegetables", "curd", "nuts", "whole wheat roti"],
+    limit: ["sweets", "sugary drinks", "white bread", "large rice portions", "fruit juice"],
+    notes: [
+      "Pair carbohydrates with protein or fiber to reduce sugar spikes.",
+      "Prefer whole fruit over fruit juice and keep sweet foods occasional."
+    ]
+  },
+  {
+    keywords: ["heart", "cardiac", "cholesterol", "hypertension", "blood pressure", "bp"],
+    title: "Heart / Blood Pressure",
+    summary: "Focus on low-salt, high-fiber foods with mostly unsaturated fats.",
+    prefer: ["oats", "fruits", "vegetables", "lentils", "fish", "nuts", "olive oil"],
+    limit: ["fried foods", "processed snacks", "excess salt", "butter", "ghee", "processed meat"],
+    notes: [
+      "Keep packaged and salty foods low to support blood pressure control.",
+      "Use grilled, steamed, boiled, or roasted preparations more often than fried foods."
+    ]
+  },
+  {
+    keywords: ["kidney", "renal", "ckd", "creatinine"],
+    title: "Kidney / Renal Concern",
+    summary: "Keep sodium controlled and follow doctor-specific limits for protein, potassium, and phosphorus.",
+    prefer: ["rice", "apple", "cabbage", "cauliflower", "egg whites", "low-salt meals"],
+    limit: ["high-salt foods", "processed foods", "cola", "excess protein supplements", "very salty pickles"],
+    notes: [
+      "Kidney diets vary by lab results, so confirm protein and mineral limits with a clinician.",
+      "Avoid adding extra salt at the table."
+    ]
+  },
+  {
+    keywords: ["thyroid", "hypothyroid", "hyperthyroid"],
+    title: "Thyroid",
+    summary: "Keep meals balanced and consistent, with enough protein and micronutrient-rich foods.",
+    prefer: ["eggs", "curd", "dal", "whole grains", "fruits", "vegetables", "nuts"],
+    limit: ["excess soy", "highly processed foods", "sugary snacks"],
+    notes: [
+      "If taking thyroid medicine, follow your doctor's timing advice around meals.",
+      "Support metabolism with regular meals, protein, and fiber."
+    ]
+  },
+  {
+    keywords: ["acidity", "acid reflux", "gerd", "gastritis", "ulcer"],
+    title: "Acidity / Reflux",
+    summary: "Choose smaller, less oily meals and avoid common reflux triggers.",
+    prefer: ["oats", "banana", "curd", "rice", "boiled vegetables", "lean protein"],
+    limit: ["spicy foods", "fried foods", "coffee", "carbonated drinks", "late-night heavy meals"],
+    notes: [
+      "Keep dinner lighter and avoid lying down immediately after eating.",
+      "Track personal triggers because reflux foods differ from person to person."
+    ]
+  },
+  {
+    keywords: ["anemia", "anaemia", "low hemoglobin", "iron deficiency"],
+    title: "Anemia / Low Iron",
+    summary: "Add iron-rich foods with vitamin C sources to improve absorption.",
+    prefer: ["spinach", "beans", "lentils", "eggs", "lean meat", "citrus fruit", "amla"],
+    limit: ["tea with meals", "coffee with meals", "very low-calorie dieting"],
+    notes: [
+      "Take tea or coffee away from iron-rich meals because they can reduce iron absorption.",
+      "Pair dal, beans, or greens with lemon, amla, orange, or tomato."
+    ]
+  },
+  {
+    keywords: ["obesity", "overweight", "weight loss"],
+    title: "Weight Management",
+    summary: "Build filling meals around protein, vegetables, and measured portions of carbs and fats.",
+    prefer: ["eggs", "paneer in moderation", "dal", "chicken", "vegetables", "salads", "fruit"],
+    limit: ["sweet drinks", "fried snacks", "large dessert portions", "mindless snacking"],
+    notes: [
+      "Use smaller plates and keep protein in each main meal to improve fullness.",
+      "Prefer whole foods most of the time instead of liquid calories."
+    ]
+  }
+];
+
+const generalGuidance = {
+  title: "General Healthy Eating",
+  summary: "Use balanced meals with vegetables, protein, whole grains, and healthy fats.",
+  prefer: ["vegetables", "fruits", "dal", "eggs", "curd", "oats", "whole grains"],
+  limit: ["sugary drinks", "deep-fried foods", "highly processed snacks"],
+  notes: [
+    "Complete your medical history for more specific diet guidance.",
+    "This guidance supports planning and does not replace advice from a doctor or dietitian."
+  ]
+};
+
+function uniqueItems(items) {
+  return [...new Set(items.filter(Boolean).map(item => String(item).trim()).filter(Boolean))];
+}
+
+function getConditionGuidance(records) {
+  const matched = [];
+
+  records.forEach(record => {
+    const text = `${record.condition_name || ""} ${record.dietary_restriction || ""} ${record.notes || ""}`.toLowerCase();
+    conditionGuidanceRules.forEach(rule => {
+      if (rule.keywords.some(keyword => text.includes(keyword)) && !matched.some(item => item.title === rule.title)) {
+        matched.push(rule);
+      }
+    });
+  });
+
+  const conditionGuidance = matched.length ? matched : [generalGuidance];
+
+  return {
+    conditionGuidance,
+    foodsToPrefer: uniqueItems(conditionGuidance.flatMap(rule => rule.prefer)).slice(0, 14),
+    foodsToLimit: uniqueItems(conditionGuidance.flatMap(rule => rule.limit)).slice(0, 14),
+    notes: uniqueItems(conditionGuidance.flatMap(rule => rule.notes))
   };
 }
 
@@ -346,27 +464,53 @@ app.get("/api/recommendations/:userId", asyncHandler(async (req, res) => {
     [req.params.userId]
   );
 
-  if (!recommendations.length) {
-    return res.json(null);
+  let recommendation = recommendations[0];
+
+  if (!recommendation) {
+    const [profileRows] = await pool.query(
+      "SELECT * FROM user_profiles WHERE user_id = ?",
+      [req.params.userId]
+    );
+    const targets = calculateTargets(profileRows[0] || {});
+    const [createdRecommendation] = await pool.query(
+      `INSERT INTO nutrition_recommendations (user_id, recommended_calories, protein_g, carbs_g, fat_g)
+       VALUES (?, ?, ?, ?, ?)`,
+      [req.params.userId, targets.calories, targets.protein, targets.carbs, targets.fat]
+    );
+    recommendation = {
+      recommendation_id: createdRecommendation.insertId,
+      user_id: Number(req.params.userId),
+      recommended_calories: targets.calories,
+      protein_g: targets.protein,
+      carbs_g: targets.carbs,
+      fat_g: targets.fat
+    };
   }
 
-  const recommendation = recommendations[0];
   const [notes] = await pool.query(
     "SELECT note_text FROM recommendation_notes WHERE recommendation_id = ?",
     [recommendation.recommendation_id]
   );
 
   const [medical] = await pool.query(
-    "SELECT condition_name, dietary_restriction FROM medical_records WHERE user_id = ? ORDER BY recorded_at DESC LIMIT 5",
+    "SELECT condition_name, dietary_restriction, notes FROM medical_records WHERE user_id = ? ORDER BY recorded_at DESC LIMIT 8",
     [req.params.userId]
   );
+  const healthGuidance = getConditionGuidance(medical);
 
   res.json({
     ...recommendation,
     notes: [
       ...notes.map(note => note.note_text),
-      ...medical.map(record => `For ${record.condition_name}, consider: ${record.dietary_restriction}.`)
-    ]
+      ...medical.map(record => `For ${record.condition_name}, consider: ${record.dietary_restriction}.`),
+      ...healthGuidance.notes
+    ],
+    conditionGuidance: healthGuidance.conditionGuidance.map(rule => ({
+      title: rule.title,
+      summary: rule.summary
+    })),
+    foodsToPrefer: healthGuidance.foodsToPrefer,
+    foodsToLimit: healthGuidance.foodsToLimit
   });
 }));
 
@@ -390,7 +534,7 @@ app.get("/api/subscriptions/:userId", asyncHandler(async (req, res) => {
 }));
 
 app.post("/api/subscriptions", asyncHandler(async (req, res) => {
-  const { userId = demoUserId, planName } = req.body;
+  const { userId = demoUserId, planName, paymentMethod = "Demo Payment" } = req.body;
   const [plans] = await pool.query("SELECT * FROM subscription_plans WHERE plan_name = ?", [planName]);
 
   if (!plans.length) return res.status(400).json({ message: "Plan not found." });
@@ -408,8 +552,8 @@ app.post("/api/subscriptions", asyncHandler(async (req, res) => {
   );
 
   await pool.query(
-    "INSERT INTO payments (subscription_id, amount, payment_method, payment_status) VALUES (?, ?, 'Demo Payment', 'Success')",
-    [rows[0].subscription_id, plan.price]
+    "INSERT INTO payments (subscription_id, amount, payment_method, payment_status) VALUES (?, ?, ?, 'Success')",
+    [rows[0].subscription_id, plan.price, paymentMethod]
   );
 
   res.status(201).json({ message: "Subscription updated." });
@@ -485,7 +629,7 @@ app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
 }));
 
 app.get("/", (_req, res) => {
-  res.sendFile(path.join(__dirname, "index.htm"));
+  res.sendFile(path.join(frontendDir, "index.htm"));
 });
 
 app.use((err, _req, res, _next) => {

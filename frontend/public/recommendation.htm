@@ -43,6 +43,31 @@
       </div>
 
       <div class="recommendation-notes-card">
+        <h2>Food Recommendations From Medical History</h2>
+        <div class="recommendation-food-grid">
+          <div>
+            <h3>Prefer More Often</h3>
+            <div class="recommendation-chip-list" id="foodsToPreferList">
+              <span>Loading...</span>
+            </div>
+          </div>
+          <div>
+            <h3>Limit or Avoid</h3>
+            <div class="recommendation-chip-list limit" id="foodsToLimitList">
+              <span>Loading...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="recommendation-notes-card">
+        <h2>Condition Guidance</h2>
+        <div class="recommendation-notes-list" id="conditionGuidanceList">
+          <div class="recommendation-note-item" id="conditionGuidanceEmpty">Loading condition guidance...</div>
+        </div>
+      </div>
+
+      <div class="recommendation-notes-card">
         <h2>Notes Based on Medical Conditions</h2>
         <div class="recommendation-notes-list" id="recommendationNotesList">
           <div class="recommendation-note-item" id="recommendationEmptyNote">Loading recommendation notes...</div>
@@ -50,6 +75,7 @@
       </div>
 
       <div class="recommendation-actions">
+        <a href="medical.htm" class="recommendation-back-btn recommendation-primary-btn">Update Medical History</a>
         <a href="dashboard.htm" class="recommendation-back-btn">Back to Dashboard</a>
       </div>
     </div>

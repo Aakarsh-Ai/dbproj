@@ -2,6 +2,14 @@
 
 NutriTrack is a MyFitnessPal-style nutrition tracker. The frontend is served by Express and the data is stored in MySQL.
 
+## Project Structure
+
+```text
+backend/          Express API server
+frontend/public/  Static HTML, CSS, and browser JavaScript
+database/         MySQL schema and seed data
+```
+
 ## Database Tables
 
 The schema contains 10 tables:
@@ -34,8 +42,8 @@ copy .env.example .env
 3. Initialize and seed MySQL:
 
 ```bash
-mysql -u root -p < db/schema.sql
-mysql -u root -p nutritrack_db < db/seed.sql
+mysql -u root -p < database/schema.sql
+mysql -u root -p nutritrack_db < database/seed.sql
 ```
 
 4. Start the app:

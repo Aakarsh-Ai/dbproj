@@ -432,6 +432,17 @@ loadFoodLogs();
 
 // ======================= Medical History Page =======================
 
+const medicalConditionPresets = {
+  Diabetes: "Prefer oats, dal, beans, vegetables, curd, nuts, and whole wheat roti. Limit sweets, sugary drinks, fruit juice, white bread, and very large rice portions.",
+  "Heart Issue": "Prefer oats, fruits, vegetables, lentils, fish, nuts, and low-salt home-cooked meals. Limit fried foods, processed snacks, excess salt, butter, ghee, and processed meat.",
+  "Kidney Issue": "Prefer low-salt meals such as rice, apple, cabbage, cauliflower, and doctor-approved protein portions. Limit processed foods, cola, excess protein supplements, and very salty pickles.",
+  Thyroid: "Prefer eggs, curd, dal, whole grains, fruits, vegetables, and nuts. Limit highly processed foods, sugary snacks, and excess soy unless approved by your doctor.",
+  Acidity: "Prefer oats, banana, curd, rice, boiled vegetables, and lean protein. Limit spicy food, fried food, coffee, carbonated drinks, and late-night heavy meals.",
+  Anemia: "Prefer spinach, beans, lentils, eggs, lean meat, citrus fruit, and amla. Limit tea or coffee with meals because they can reduce iron absorption.",
+  "Weight Management": "Prefer protein-rich meals with eggs, dal, chicken, vegetables, salads, fruit, and measured whole grains. Limit sweet drinks, fried snacks, desserts, and mindless snacking.",
+  "No Known Condition": "Prefer balanced meals with vegetables, fruits, dal, eggs, curd, oats, and whole grains. Limit sugary drinks, deep-fried foods, and highly processed snacks."
+};
+
 function renderMedicalRecords(records) {
   const tableBody = document.getElementById("medicalTableBody");
   if (!tableBody) return;
@@ -445,11 +456,11 @@ function renderMedicalRecords(records) {
 
   records.forEach(record => {
     const row = document.createElement("tr");
-    row.innerHTML = `
-      <td>${record.condition_name}</td>
-      <td>${record.dietary_restriction}</td>
-      <td>${record.notes || ""}</td>
-    `;
+    [record.condition_name, record.dietary_restriction, record.notes || ""].forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+    });
     tableBody.appendChild(row);
   });
 }
@@ -465,10 +476,33 @@ async function loadMedicalRecords() {
 }
 
 const addMedicalBtn = document.getElementById("addMedicalBtn");
+const conditionPreset = document.getElementById("conditionPreset");
+
+if (conditionPreset) {
+  conditionPreset.addEventListener("change", () => {
+    const customCondition = document.getElementById("condition");
+    const restriction = document.getElementById("restriction");
+    const selectedCondition = conditionPreset.value;
+    const isCustom = selectedCondition === "custom";
+
+    customCondition.classList.toggle("hidden", !isCustom);
+    customCondition.value = isCustom ? customCondition.value : selectedCondition;
+
+    if (!isCustom && restriction && medicalConditionPresets[selectedCondition]) {
+      restriction.value = medicalConditionPresets[selectedCondition];
+    }
+
+    if (isCustom && restriction && !restriction.value.trim()) {
+      restriction.placeholder = "Example: low sugar, low salt, avoid fried foods, high fiber meals";
+    }
+  });
+}
 
 if (addMedicalBtn) {
   addMedicalBtn.addEventListener("click", async () => {
-    const conditionName = document.getElementById("condition").value.trim();
+    const presetValue = document.getElementById("conditionPreset")?.value || "";
+    const customValue = document.getElementById("condition").value.trim();
+    const conditionName = presetValue && presetValue !== "custom" ? presetValue : customValue;
     const dietaryRestriction = document.getElementById("restriction").value.trim();
     const notes = document.getElementById("notes").value.trim();
 
@@ -482,10 +516,12 @@ if (addMedicalBtn) {
         method: "POST",
         body: JSON.stringify({ userId: getUserId(), conditionName, dietaryRestriction, notes })
       });
+      if (document.getElementById("conditionPreset")) document.getElementById("conditionPreset").value = "";
       document.getElementById("condition").value = "";
+      document.getElementById("condition").classList.add("hidden");
       document.getElementById("restriction").value = "";
       document.getElementById("notes").value = "";
-      setStatus("medicalStatus", "Medical record saved.");
+      setStatus("medicalStatus", "Medical record saved. Diet recommendations are updated.");
       await loadMedicalRecords();
     } catch (error) {
       setStatus("medicalStatus", error.message, true);
@@ -496,6 +532,42 @@ if (addMedicalBtn) {
 loadMedicalRecords();
 
 // ======================= Recommendations Page =======================
+
+function renderChipList(elementId, items, emptyMessage) {
+  const list = document.getElementById(elementId);
+  if (!list) return;
+
+  list.innerHTML = "";
+  const values = items?.length ? items : [emptyMessage];
+  values.forEach(item => {
+    const chip = document.createElement("span");
+    chip.textContent = item;
+    list.appendChild(chip);
+  });
+}
+
+function renderConditionGuidance(items) {
+  const list = document.getElementById("conditionGuidanceList");
+  if (!list) return;
+
+  list.innerHTML = "";
+  const guidanceItems = items?.length
+    ? items
+    : [{ title: "General Healthy Eating", summary: "Add medical history for condition-specific food guidance." }];
+
+  guidanceItems.forEach(item => {
+    const noteItem = document.createElement("div");
+    const title = document.createElement("strong");
+    const summary = document.createElement("span");
+
+    noteItem.className = "recommendation-note-item";
+    title.textContent = item.title;
+    summary.textContent = item.summary;
+
+    noteItem.append(title, summary);
+    list.appendChild(noteItem);
+  });
+}
 
 async function loadRecommendations() {
   if (!document.getElementById("displayCalories")) return;
@@ -508,6 +580,10 @@ async function loadRecommendations() {
     document.getElementById("displayProtein").textContent = recommendation.protein_g;
     document.getElementById("displayCarbs").textContent = recommendation.carbs_g;
     document.getElementById("displayFat").textContent = recommendation.fat_g;
+
+    renderChipList("foodsToPreferList", recommendation.foodsToPrefer, "Add medical history to see foods to prefer.");
+    renderChipList("foodsToLimitList", recommendation.foodsToLimit, "Add medical history to see foods to limit.");
+    renderConditionGuidance(recommendation.conditionGuidance);
 
     const notesList = document.getElementById("recommendationNotesList");
     notesList.innerHTML = "";
@@ -524,6 +600,8 @@ async function loadRecommendations() {
   } catch (error) {
     document.getElementById("recommendationNotesList").innerHTML =
       `<div class="recommendation-note-item">${error.message}</div>`;
+    renderChipList("foodsToPreferList", [], "Could not load recommendation foods.");
+    renderChipList("foodsToLimitList", [], "Could not load recommendation foods.");
   }
 }
 
@@ -560,6 +638,13 @@ async function upgradeSubscription(planName) {
   });
 }
 
+async function completeSubscriptionPayment(planName, paymentMethod) {
+  await api("/api/subscriptions", {
+    method: "POST",
+    body: JSON.stringify({ userId: getUserId(), planName, paymentMethod })
+  });
+}
+
 async function updateSubscription(subscriptionId, body) {
   await api(`/api/subscriptions/${subscriptionId}`, {
     method: "PATCH",
@@ -584,22 +669,21 @@ async function renderSubscriptionPage() {
   document.getElementById("subscriptionHeroStatus").textContent = `${subscription?.payment_status || "Active"} Subscription`;
   document.getElementById("currentPlanBadge").textContent = "Active Plan";
 
-  const planLevel = plans.findIndex(plan => plan.name === currentPlan);
   document.querySelectorAll(".subscription-plan-card").forEach(card => {
     const button = card.querySelector(".subscription-action-btn");
-    const cardLevel = plans.findIndex(plan => plan.name === card.dataset.plan);
     const isCurrent = card.dataset.plan === currentPlan;
     card.classList.toggle("active", isCurrent);
-    button.disabled = isCurrent || cardLevel < planLevel;
+    button.disabled = isCurrent;
     button.textContent = isCurrent ? "Current Plan" : `Choose ${card.dataset.plan}`;
   });
 }
 
 document.querySelectorAll(".subscription-action-btn").forEach(button => {
   button.addEventListener("click", async () => {
-    await upgradeSubscription(button.dataset.plan);
-    await renderSubscriptionPage();
-    await renderManagePlanPage();
+    const planName = button.dataset.plan;
+    if (!planName || button.disabled) return;
+    localStorage.setItem("nutriTrackSelectedPlan", planName);
+    window.location.href = `payment.htm?plan=${encodeURIComponent(planName)}`;
   });
 });
 
@@ -670,3 +754,150 @@ if (manageRenewBtn) {
 
 renderSubscriptionPage().catch(error => setStatus("authStatus", error.message, true));
 renderManagePlanPage().catch(error => setStatus("authStatus", error.message, true));
+
+// ======================= Payment Page =======================
+
+let selectedPaymentMethod = "Card";
+let selectedCheckoutPlan = null;
+
+function getPlanFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("plan") || localStorage.getItem("nutriTrackSelectedPlan") || "";
+}
+
+function paymentBenefits(planName) {
+  return {
+    Free: ["Food log access", "Basic calorie tracking", "Profile setup"],
+    Basic: ["Everything in Free", "Diet recommendations", "Medical history support", "Monthly nutrition summary"],
+    Premium: ["Everything in Basic", "Advanced plan insights", "Priority renewal benefits", "Complete health panel access"]
+  }[planName] || [];
+}
+
+function showPaymentFields(method) {
+  selectedPaymentMethod = method;
+  document.querySelectorAll("[data-payment-methods] button").forEach(button => {
+    button.classList.toggle("selected", button.dataset.method === method);
+  });
+
+  document.getElementById("cardPaymentFields")?.classList.toggle("hidden", method !== "Card");
+  document.getElementById("upiPaymentFields")?.classList.toggle("hidden", method !== "UPI");
+  document.getElementById("bankPaymentFields")?.classList.toggle("hidden", method !== "Net Banking");
+}
+
+function validatePaymentForm(plan) {
+  if (!plan) return "Please select a valid plan first.";
+  if (plan.rawPrice <= 0) return "";
+
+  if (selectedPaymentMethod === "Card") {
+    const name = document.getElementById("cardName").value.trim();
+    const cardNumber = document.getElementById("cardNumber").value.replace(/\s/g, "");
+    const expiry = document.getElementById("cardExpiry").value.trim();
+    const cvv = document.getElementById("cardCvv").value.trim();
+
+    if (!name || cardNumber.length < 12 || !/^\d+$/.test(cardNumber)) {
+      return "Please enter valid card holder name and card number.";
+    }
+
+    if (!/^\d{2}\/\d{2}$/.test(expiry) || !/^\d{3,4}$/.test(cvv)) {
+      return "Please enter expiry as MM/YY and a valid CVV.";
+    }
+  }
+
+  if (selectedPaymentMethod === "UPI") {
+    const upiId = document.getElementById("upiId").value.trim();
+    if (!/^[\w.-]+@[\w.-]+$/.test(upiId)) return "Please enter a valid UPI ID.";
+  }
+
+  if (selectedPaymentMethod === "Net Banking" && !document.getElementById("bankName").value) {
+    return "Please select a bank.";
+  }
+
+  return "";
+}
+
+async function renderPaymentPage() {
+  const planNameElement = document.getElementById("paymentPlanName");
+  if (!planNameElement) return;
+
+  try {
+    const checkoutPlanName = getPlanFromUrl();
+    const plans = (await api("/api/subscription-plans")).map(normalizePlan);
+    selectedCheckoutPlan = plans.find(plan => plan.name === checkoutPlanName);
+
+    if (!selectedCheckoutPlan) {
+      setStatus("paymentStatusMessage", "Please choose a subscription plan first.", true);
+      planNameElement.textContent = "No plan selected";
+      document.getElementById("completePaymentBtn").disabled = true;
+      return;
+    }
+
+    localStorage.setItem("nutriTrackSelectedPlan", selectedCheckoutPlan.name);
+    planNameElement.textContent = selectedCheckoutPlan.name;
+    document.getElementById("paymentPlanDescription").textContent = selectedCheckoutPlan.description;
+    document.getElementById("paymentPlanPrice").textContent = selectedCheckoutPlan.price;
+    document.getElementById("completePaymentBtn").textContent =
+      selectedCheckoutPlan.rawPrice > 0 ? `Pay ${selectedCheckoutPlan.price}` : "Activate Free Plan";
+    document.getElementById("paymentHeroStatus").textContent =
+      selectedCheckoutPlan.rawPrice > 0 ? "Payment Required" : "No Payment Needed";
+
+    const benefitsList = document.getElementById("paymentBenefitsList");
+    benefitsList.innerHTML = "";
+    paymentBenefits(selectedCheckoutPlan.name).forEach(benefit => {
+      const item = document.createElement("div");
+      item.className = "manage-benefit-item";
+      item.textContent = benefit;
+      benefitsList.appendChild(item);
+    });
+
+    if (selectedCheckoutPlan.rawPrice <= 0) {
+      document.querySelector(".payment-form-card")?.classList.add("payment-free-mode");
+    }
+  } catch (error) {
+    setStatus("paymentStatusMessage", error.message, true);
+  }
+}
+
+document.querySelectorAll("[data-payment-methods] button").forEach(button => {
+  button.addEventListener("click", () => showPaymentFields(button.dataset.method));
+});
+
+const cardNumberInput = document.getElementById("cardNumber");
+if (cardNumberInput) {
+  cardNumberInput.addEventListener("input", () => {
+    const digits = cardNumberInput.value.replace(/\D/g, "").slice(0, 16);
+    cardNumberInput.value = digits.replace(/(.{4})/g, "$1 ").trim();
+  });
+}
+
+const cardExpiryInput = document.getElementById("cardExpiry");
+if (cardExpiryInput) {
+  cardExpiryInput.addEventListener("input", () => {
+    const digits = cardExpiryInput.value.replace(/\D/g, "").slice(0, 4);
+    cardExpiryInput.value = digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+  });
+}
+
+const completePaymentBtn = document.getElementById("completePaymentBtn");
+if (completePaymentBtn) {
+  completePaymentBtn.addEventListener("click", async () => {
+    const validationMessage = validatePaymentForm(selectedCheckoutPlan);
+    if (validationMessage) {
+      setStatus("paymentStatusMessage", validationMessage, true);
+      return;
+    }
+
+    try {
+      completePaymentBtn.disabled = true;
+      setStatus("paymentStatusMessage", "Processing payment and activating plan...");
+      await completeSubscriptionPayment(selectedCheckoutPlan.name, selectedPaymentMethod);
+      localStorage.removeItem("nutriTrackSelectedPlan");
+      setStatus("paymentStatusMessage", "Payment successful. Subscription activated.");
+      window.location.href = "subscription.htm";
+    } catch (error) {
+      completePaymentBtn.disabled = false;
+      setStatus("paymentStatusMessage", error.message, true);
+    }
+  });
+}
+
+renderPaymentPage();
