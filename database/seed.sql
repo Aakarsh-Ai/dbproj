@@ -1,9 +1,9 @@
 USE nutritrack_db;
 
 INSERT INTO subscription_plans (plan_name, price, duration_days, description) VALUES
-('Free', 0, 30, 'Basic meal logging and daily calorie overview.'),
-('Basic', 199, 30, 'Diet recommendations with medical history support.'),
-('Premium', 499, 30, 'Advanced nutrition guidance and complete health panel access.')
+('Free', 0, 30, 'Starter tracking with profile setup, daily calories, and up to 5 food logs per day.'),
+('Basic', 199, 30, 'Guided nutrition with 30 daily food logs, medical history, and personalized diet recommendations.'),
+('Premium', 499, 30, 'Complete health panel with unlimited-style logging, macro insights, water tracking, and advanced guidance.')
 ON DUPLICATE KEY UPDATE price = VALUES(price), description = VALUES(description);
 
 INSERT INTO foods (food_name, calories_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g) VALUES

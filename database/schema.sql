@@ -7,6 +7,7 @@ DROP TABLE IF EXISTS recommendation_notes;
 DROP TABLE IF EXISTS nutrition_recommendations;
 DROP TABLE IF EXISTS medical_records;
 DROP TABLE IF EXISTS food_logs;
+DROP TABLE IF EXISTS water_logs;
 DROP TABLE IF EXISTS foods;
 DROP TABLE IF EXISTS user_profiles;
 DROP TABLE IF EXISTS users;
@@ -57,6 +58,15 @@ CREATE TABLE food_logs (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_food_logs_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
   CONSTRAINT fk_food_logs_food FOREIGN KEY (food_id) REFERENCES foods(food_id)
+);
+
+CREATE TABLE water_logs (
+  water_log_id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  intake_ml INT NOT NULL,
+  log_date DATE NOT NULL DEFAULT (CURRENT_DATE),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_water_logs_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
 CREATE TABLE medical_records (

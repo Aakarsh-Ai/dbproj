@@ -61,6 +61,52 @@
         </div>
       </div>
 
+      <div class="premium-health-grid">
+        <div class="nt-bottom-card premium-feature-card" id="dashboardMacroCard" data-premium-panel="advancedMacros">
+          <div class="premium-feature-head">
+            <div>
+              <p class="nt-card-label">Macro Counter</p>
+              <h2>Protein, Carbs & Fat</h2>
+            </div>
+            <span class="subscription-badge" id="macroPlanBadge">Premium</span>
+          </div>
+          <div class="macro-meter-list">
+            <div class="macro-meter">
+              <span>Protein</span>
+              <strong><span id="dashboardProtein">0</span>/<span id="dashboardProteinTarget">0</span> g</strong>
+              <div class="nt-progress-bar"><div class="nt-progress-fill" id="dashboardProteinProgress"></div></div>
+            </div>
+            <div class="macro-meter">
+              <span>Carbs</span>
+              <strong><span id="dashboardCarbs">0</span>/<span id="dashboardCarbsTarget">0</span> g</strong>
+              <div class="nt-progress-bar"><div class="nt-progress-fill" id="dashboardCarbsProgress"></div></div>
+            </div>
+            <div class="macro-meter">
+              <span>Fat</span>
+              <strong><span id="dashboardFat">0</span>/<span id="dashboardFatTarget">0</span> g</strong>
+              <div class="nt-progress-bar"><div class="nt-progress-fill" id="dashboardFatProgress"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="nt-bottom-card premium-feature-card" id="dashboardWaterCard" data-premium-panel="water">
+          <div class="premium-feature-head">
+            <div>
+              <p class="nt-card-label">Water Intake</p>
+              <h2><span id="dashboardWaterMl">0</span> / <span id="dashboardWaterTarget">2500</span> ml</h2>
+            </div>
+            <span class="subscription-badge" id="waterPlanBadge">Premium</span>
+          </div>
+          <p class="nt-card-note">Track hydration alongside meals for a complete daily health view.</p>
+          <div class="nt-progress-bar"><div class="nt-progress-fill" id="dashboardWaterProgress"></div></div>
+          <div class="water-log-controls">
+            <input type="number" id="waterAmount" min="50" max="2000" step="50" placeholder="Add ml">
+            <button type="button" class="subscription-action-btn" id="addWaterBtn">Add Water</button>
+          </div>
+          <p class="form-status" id="waterStatus"></p>
+        </div>
+      </div>
+
       <div class="nt-section-head">
         <h2>Quick Actions</h2>
         <p>Use these shortcuts to manage your NutriTrack project easily.</p>
@@ -73,13 +119,13 @@
           <p>Add meals and calculate calories from your food intake.</p>
         </a>
 
-        <a href="recommendation.htm" class="nt-action-card">
+        <a href="recommendation.htm" class="nt-action-card" data-feature="recommendations">
           <div class="nt-action-icon">R</div>
           <h3>Diet Recommendation</h3>
           <p>View nutrition targets and personalized diet notes.</p>
         </a>
 
-        <a href="medical.htm" class="nt-action-card">
+        <a href="medical.htm" class="nt-action-card" data-feature="medical">
           <div class="nt-action-icon">M</div>
           <h3>Medical History</h3>
           <p>Add conditions and dietary restrictions for better guidance.</p>

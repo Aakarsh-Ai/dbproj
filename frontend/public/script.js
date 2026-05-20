@@ -1,6 +1,6 @@
 const API_BASE = (() => {
   const isBackendOrigin = ["localhost", "127.0.0.1"].includes(window.location.hostname)
-    && window.location.port === "3000";
+    && window.location.protocol.startsWith("http");
 
   return isBackendOrigin ? "" : "http://localhost:3000";
 })();
@@ -37,11 +37,184 @@ async function api(path, options = {}) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(data?.message || "Request failed");
+    const error = new Error(data?.message || "Request failed");
+    Object.assign(error, data || {});
+    throw error;
   }
 
   return data;
 }
+
+const PLAN_RANK = { Free: 0, Basic: 1, Premium: 2 };
+const PLAN_FEATURES = {
+  Free: [
+    "Profile setup",
+    "Basic food search",
+    "Daily calorie dashboard",
+    "5 food logs per day"
+  ],
+  Basic: [
+    "30 food logs per day",
+    "Medical history support",
+    "Personalized diet recommendations",
+    "Foods to prefer and limit"
+  ],
+  Premium: [
+    "Unlimited-style food logging",
+    "Macro progress panel",
+    "Water intake tracker",
+    "Advanced health insights"
+  ]
+};
+
+const FEATURE_RULES = {
+  recommendations: { requiredPlan: "Basic", label: "Diet recommendations" },
+  medical: { requiredPlan: "Basic", label: "Medical history guidance" },
+  advancedMacros: { requiredPlan: "Premium", label: "Macro insights" },
+  water: { requiredPlan: "Premium", label: "Water tracking" }
+};
+
+let currentAccess = null;
+
+function normalizePlanName(planName) {
+  return PLAN_RANK[planName] !== undefined ? planName : "Free";
+}
+
+function hasPlan(requiredPlan, currentPlan = currentAccess?.currentPlan || "Free") {
+  return PLAN_RANK[normalizePlanName(currentPlan)] >= PLAN_RANK[requiredPlan];
+}
+
+function upgradeUrl(requiredPlan) {
+  return `subscription.htm?upgrade=${encodeURIComponent(requiredPlan)}`;
+}
+
+function upgradeMessage(feature, requiredPlan, currentPlan = currentAccess?.currentPlan || "Free") {
+  return `${feature} is included in ${requiredPlan}. You are currently on ${currentPlan}.`;
+}
+
+function activePlanFromSubscription(subscription) {
+  if (!subscription) return "Free";
+  if (Number(subscription.is_active) === 0) return "Free";
+  return normalizePlanName(subscription.plan_name);
+}
+
+async function loadAccess() {
+  if (currentAccess) return currentAccess;
+
+  try {
+    currentAccess = await api(`/api/access/${getUserId()}`);
+  } catch (_error) {
+    currentAccess = {
+      currentPlan: "Free",
+      limits: { dailyFoodLogs: 5, recommendations: false, medicalHistory: false, advancedMacros: false, waterTracking: false },
+      benefits: PLAN_FEATURES.Free
+    };
+  }
+
+  return currentAccess;
+}
+
+function showUpgradeInline(containerId, feature, requiredPlan, currentPlan) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="upgrade-lock-card">
+      <p class="nt-card-label">Upgrade Required</p>
+      <h3>${feature}</h3>
+      <p>${upgradeMessage(feature, requiredPlan, currentPlan)}</p>
+      <a class="subscription-action-btn" href="${upgradeUrl(requiredPlan)}">Upgrade to ${requiredPlan}</a>
+    </div>
+  `;
+}
+
+function showUpgradeModal(feature, requiredPlan, currentPlan = currentAccess?.currentPlan || "Free") {
+  let modal = document.getElementById("upgradeModal");
+
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "upgradeModal";
+    modal.className = "upgrade-modal hidden";
+    modal.innerHTML = `
+      <div class="upgrade-modal-card">
+        <button type="button" class="upgrade-modal-close" aria-label="Close upgrade message">x</button>
+        <p class="nt-card-label">Plan Upgrade</p>
+        <h2 id="upgradeModalTitle">Upgrade required</h2>
+        <p id="upgradeModalText"></p>
+        <div class="upgrade-modal-actions">
+          <a id="upgradeModalLink" class="subscription-action-btn" href="subscription.htm">View Plans</a>
+          <button type="button" class="recommendation-back-btn" id="upgradeModalCancel">Not Now</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener("click", event => {
+      if (event.target === modal || event.target.id === "upgradeModalCancel" || event.target.classList.contains("upgrade-modal-close")) {
+        modal.classList.add("hidden");
+      }
+    });
+  }
+
+  document.getElementById("upgradeModalTitle").textContent = `${feature} needs ${requiredPlan}`;
+  document.getElementById("upgradeModalText").textContent = upgradeMessage(feature, requiredPlan, currentPlan);
+  document.getElementById("upgradeModalLink").href = upgradeUrl(requiredPlan);
+  document.getElementById("upgradeModalLink").textContent = `Upgrade to ${requiredPlan}`;
+  modal.classList.remove("hidden");
+}
+
+function wireGatedLinks() {
+  document.querySelectorAll("[data-feature]").forEach(link => {
+    const rule = FEATURE_RULES[link.dataset.feature];
+    if (!rule) return;
+
+    const locked = !hasPlan(rule.requiredPlan);
+    link.classList.toggle("is-locked", locked);
+    link.setAttribute("aria-disabled", String(locked));
+
+    if (!link.querySelector(".feature-lock-badge")) {
+      const badge = document.createElement("span");
+      badge.className = "feature-lock-badge";
+      badge.textContent = `Needs ${rule.requiredPlan}`;
+      link.appendChild(badge);
+    }
+
+    link.onclick = event => {
+      if (!hasPlan(rule.requiredPlan)) {
+        event.preventDefault();
+        showUpgradeModal(rule.label, rule.requiredPlan);
+      }
+    };
+  });
+}
+
+async function initializePlanAwareness() {
+  await loadAccess();
+  wireGatedLinks();
+  applyMedicalPageGate();
+}
+
+function applyMedicalPageGate() {
+  if (!document.getElementById("addMedicalBtn")) return;
+  if (hasPlan("Basic")) return;
+
+  const container = document.querySelector(".medical-container");
+  const card = document.querySelector(".medical-card");
+  if (!container || !card || document.getElementById("medicalUpgradeGate")) return;
+
+  const gate = document.createElement("div");
+  gate.id = "medicalUpgradeGate";
+  gate.className = "upgrade-lock-card medical-upgrade-gate";
+  gate.innerHTML = `
+    <p class="nt-card-label">Upgrade Required</p>
+    <h3>Medical history guidance is a Basic feature</h3>
+    <p>Upgrade to Basic to save conditions, dietary restrictions, and receive personalized recommendation guidance.</p>
+    <a class="subscription-action-btn" href="${upgradeUrl("Basic")}">Upgrade to Basic</a>
+  `;
+  container.insertBefore(gate, card);
+  card.classList.add("is-plan-locked");
+}
+
+initializePlanAwareness().catch(() => {});
 
 function setStatus(id, message, isError = false) {
   const element = document.getElementById(id);
@@ -228,8 +401,11 @@ async function loadDashboard() {
   if (!document.getElementById("dashboardConsumed")) return;
 
   try {
+    await loadAccess();
+    wireGatedLinks();
     const dashboardDate = getLocalDateString();
     const dashboard = await api(`/api/dashboard/${getUserId()}?date=${dashboardDate}`);
+    currentAccess = dashboard.access || currentAccess;
     const consumed = Math.round(dashboard.consumedCalories);
     const recommended = Math.round(dashboard.recommendedCalories);
     const remaining = recommended - consumed;
@@ -242,6 +418,8 @@ async function loadDashboard() {
     document.getElementById("healthSummaryDisplay").textContent = dashboard.summary;
     document.getElementById("dashboardHealthSummary").textContent = dashboard.healthSummary || dashboard.summary;
     renderDashboardHealthFocus(dashboard.healthFocusPoints);
+    renderDashboardPremiumPanels(dashboard);
+    wireGatedLinks();
     document.getElementById("dashboardCaloriesNote").textContent = remaining >= 0
       ? `${remaining} kcal remaining for today`
       : `${Math.abs(remaining)} kcal above recommended intake`;
@@ -254,6 +432,98 @@ async function loadDashboard() {
 }
 
 loadDashboard();
+
+function setProgress(id, value, target) {
+  const element = document.getElementById(id);
+  if (!element) return;
+  const percentage = target > 0 ? Math.min((Number(value || 0) / Number(target || 1)) * 100, 100) : 0;
+  element.style.width = `${percentage}%`;
+}
+
+function renderPremiumPanelLock(panelId, featureKey) {
+  const panel = document.getElementById(panelId);
+  const rule = FEATURE_RULES[featureKey];
+  if (!panel || !rule) return;
+
+  let overlay = panel.querySelector(".premium-lock-overlay");
+  const locked = !hasPlan(rule.requiredPlan);
+  panel.classList.toggle("is-plan-locked", locked);
+
+  if (!locked) {
+    overlay?.remove();
+    return;
+  }
+
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.className = "premium-lock-overlay";
+    panel.appendChild(overlay);
+  }
+
+  overlay.innerHTML = `
+    <p class="nt-card-label">Premium Feature</p>
+    <h3>${rule.label}</h3>
+    <p>${upgradeMessage(rule.label, rule.requiredPlan)}</p>
+    <a class="subscription-action-btn" href="${upgradeUrl(rule.requiredPlan)}">Upgrade to ${rule.requiredPlan}</a>
+  `;
+}
+
+function renderDashboardPremiumPanels(dashboard) {
+  const macroValues = [
+    ["dashboardProtein", dashboard.proteinG, "dashboardProteinTarget", dashboard.proteinTarget, "dashboardProteinProgress"],
+    ["dashboardCarbs", dashboard.carbsG, "dashboardCarbsTarget", dashboard.carbsTarget, "dashboardCarbsProgress"],
+    ["dashboardFat", dashboard.fatG, "dashboardFatTarget", dashboard.fatTarget, "dashboardFatProgress"]
+  ];
+
+  macroValues.forEach(([valueId, value, targetId, target, progressId]) => {
+    const valueElement = document.getElementById(valueId);
+    const targetElement = document.getElementById(targetId);
+    if (valueElement) valueElement.textContent = formatNumber(value);
+    if (targetElement) targetElement.textContent = formatNumber(target);
+    setProgress(progressId, value, target);
+  });
+
+  const waterValue = document.getElementById("dashboardWaterMl");
+  const waterTarget = document.getElementById("dashboardWaterTarget");
+  if (waterValue) waterValue.textContent = Math.round(dashboard.waterMl || 0);
+  if (waterTarget) waterTarget.textContent = Math.round(dashboard.waterTargetMl || 2500);
+  setProgress("dashboardWaterProgress", dashboard.waterMl, dashboard.waterTargetMl);
+
+  renderPremiumPanelLock("dashboardMacroCard", "advancedMacros");
+  renderPremiumPanelLock("dashboardWaterCard", "water");
+}
+
+const addWaterBtn = document.getElementById("addWaterBtn");
+if (addWaterBtn) {
+  addWaterBtn.addEventListener("click", async () => {
+    const amount = Number(document.getElementById("waterAmount").value);
+
+    if (!hasPlan("Premium")) {
+      showUpgradeModal("Water tracking", "Premium");
+      return;
+    }
+
+    if (!amount || amount <= 0) {
+      setStatus("waterStatus", "Enter water amount in ml.", true);
+      return;
+    }
+
+    try {
+      await api("/api/water-logs", {
+        method: "POST",
+        body: JSON.stringify({ userId: getUserId(), intakeMl: amount, logDate: getLocalDateString() })
+      });
+      document.getElementById("waterAmount").value = "";
+      setStatus("waterStatus", "Water intake added.");
+      await loadDashboard();
+    } catch (error) {
+      if (error.upgradeRequired) {
+        showUpgradeModal("Water tracking", error.requiredPlan || "Premium", error.currentPlan);
+      }
+      setStatus("waterStatus", error.message, true);
+    }
+  });
+}
 
 // ======================= Food Log Page =======================
 
@@ -462,6 +732,9 @@ if (addFoodBtn) {
       setStatus("foodLogStatus", "Food added to MySQL log.");
       await loadFoodLogs();
     } catch (error) {
+      if (error.upgradeRequired) {
+        showUpgradeModal("More daily food logs", error.requiredPlan || "Basic", error.currentPlan);
+      }
       setStatus("foodLogStatus", error.message, true);
     }
   });
@@ -575,6 +848,9 @@ if (addMedicalBtn) {
       setStatus("medicalStatus", "Medical record saved. Diet recommendations are updated.");
       await loadMedicalRecords();
     } catch (error) {
+      if (error.upgradeRequired) {
+        showUpgradeModal("Medical history guidance", error.requiredPlan || "Basic", error.currentPlan);
+      }
       setStatus("medicalStatus", error.message, true);
     }
   });
@@ -672,8 +948,12 @@ async function loadRecommendations() {
       notesList.appendChild(noteItem);
     });
   } catch (error) {
-    document.getElementById("recommendationNotesList").innerHTML =
-      `<div class="recommendation-note-item">${error.message}</div>`;
+    if (error.upgradeRequired) {
+      showUpgradeInline("recommendationNotesList", "Diet recommendations", error.requiredPlan || "Basic", error.currentPlan);
+    } else {
+      document.getElementById("recommendationNotesList").innerHTML =
+        `<div class="recommendation-note-item">${error.message}</div>`;
+    }
     renderChipList("foodsToPreferList", [], "Could not load recommendation foods.");
     renderChipList("foodsToLimitList", [], "Could not load recommendation foods.");
   }
@@ -684,12 +964,15 @@ loadRecommendations();
 // ======================= Subscription Pages =======================
 
 function normalizePlan(plan) {
+  const name = plan.plan_name;
   return {
-    name: plan.plan_name,
+    name,
     description: plan.description,
     durationDays: plan.duration_days,
     price: `Rs. ${formatNumber(plan.price)}`,
-    rawPrice: Number(plan.price)
+    rawPrice: Number(plan.price),
+    benefits: plan.benefits || PLAN_FEATURES[name] || [],
+    limits: plan.limits || {}
   };
 }
 
@@ -730,26 +1013,54 @@ async function renderSubscriptionPage() {
   const currentPlanName = document.getElementById("currentPlanName");
   if (!currentPlanName) return;
 
+  await loadAccess();
   const { plans, subscription } = await getSubscriptionState();
-  const currentPlan = subscription?.plan_name || "Free";
+  const currentPlan = activePlanFromSubscription(subscription);
   const currentPlanDetails = plans.find(plan => plan.name === currentPlan) || plans[0];
+  currentAccess = { ...(currentAccess || {}), currentPlan, benefits: currentPlanDetails?.benefits || [] };
+  const hasActiveSubscription = currentPlan !== "Free" && Number(subscription?.is_active) === 1;
 
   currentPlanName.textContent = currentPlan;
   document.getElementById("currentPlanDescription").textContent = currentPlanDetails?.description || "";
-  document.getElementById("subscriptionStartDate").textContent = formatDate(subscription?.start_date);
-  document.getElementById("subscriptionEndDate").textContent = formatDate(subscription?.end_date);
-  document.getElementById("paymentStatus").textContent = subscription?.payment_status || "Active";
-  document.getElementById("paymentStatusNote").textContent = "Latest payment data is stored in MySQL.";
-  document.getElementById("subscriptionHeroStatus").textContent = `${subscription?.payment_status || "Active"} Subscription`;
-  document.getElementById("currentPlanBadge").textContent = "Active Plan";
+  document.getElementById("subscriptionStartDate").textContent = hasActiveSubscription ? formatDate(subscription?.start_date) : "--";
+  document.getElementById("subscriptionEndDate").textContent = hasActiveSubscription ? formatDate(subscription?.end_date) : "--";
+  document.getElementById("paymentStatus").textContent = hasActiveSubscription ? subscription.payment_status : "Free";
+  document.getElementById("paymentStatusNote").textContent = hasActiveSubscription
+    ? "Latest payment data is stored in MySQL."
+    : "Free access is active without payment.";
+  document.getElementById("subscriptionHeroStatus").textContent = hasActiveSubscription ? `${subscription.payment_status} Subscription` : "Free Access";
+  document.getElementById("currentPlanBadge").textContent = hasActiveSubscription ? "Active Plan" : "Starter Access";
 
   document.querySelectorAll(".subscription-plan-card").forEach(card => {
     const button = card.querySelector(".subscription-action-btn");
+    const plan = plans.find(item => item.name === card.dataset.plan);
     const isCurrent = card.dataset.plan === currentPlan;
+    const isUpgrade = PLAN_RANK[card.dataset.plan] > PLAN_RANK[currentPlan];
+    const featureList = card.querySelector(".subscription-feature-list");
+
+    if (plan) {
+      card.querySelector(".nt-card-note").textContent = plan.description;
+      card.querySelector(".subscription-plan-price").textContent = plan.price;
+      if (featureList) {
+        featureList.innerHTML = "";
+        plan.benefits.forEach(benefit => {
+          const item = document.createElement("li");
+          item.textContent = benefit;
+          featureList.appendChild(item);
+        });
+      }
+    }
+
     card.classList.toggle("active", isCurrent);
+    card.classList.toggle("recommended", card.dataset.plan === "Premium");
     button.disabled = isCurrent;
-    button.textContent = isCurrent ? "Current Plan" : `Choose ${card.dataset.plan}`;
+    button.textContent = isCurrent ? "Current Plan" : isUpgrade ? `Upgrade to ${card.dataset.plan}` : `Switch to ${card.dataset.plan}`;
   });
+
+  const planGrid = document.getElementById("subscriptionPlanGrid");
+  if (planGrid && new URLSearchParams(window.location.search).get("upgrade")) {
+    planGrid.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 }
 
 document.querySelectorAll(".subscription-action-btn").forEach(button => {
@@ -779,8 +1090,9 @@ async function renderManagePlanPage() {
   const managePlanName = document.getElementById("managePlanName");
   if (!managePlanName) return;
 
-  const { subscription } = await getSubscriptionState();
+  const { plans, subscription } = await getSubscriptionState();
   if (!subscription) return;
+  const planDetails = plans.find(plan => plan.name === subscription.plan_name);
 
   managePlanName.textContent = `${subscription.plan_name} Plan`;
   document.getElementById("managePlanDescription").textContent = subscription.description;
@@ -793,11 +1105,7 @@ async function renderManagePlanPage() {
   document.getElementById("managePlanHeroStatus").textContent =
     subscription.payment_status === "Active" ? "Plan Active" : "Plan Needs Attention";
 
-  const benefits = {
-    Free: ["Food log access", "Basic calorie tracking", "Profile setup"],
-    Basic: ["Everything in Free", "Diet recommendations", "Medical history support", "Monthly nutrition summary"],
-    Premium: ["Everything in Basic", "Advanced plan insights", "Priority renewal benefits", "Complete health panel access"]
-  }[subscription.plan_name] || [];
+  const benefits = planDetails?.benefits || PLAN_FEATURES[subscription.plan_name] || [];
 
   const benefitsList = document.getElementById("manageBenefitsList");
   benefitsList.innerHTML = "";
@@ -837,14 +1145,6 @@ let selectedCheckoutPlan = null;
 function getPlanFromUrl() {
   const params = new URLSearchParams(window.location.search);
   return params.get("plan") || localStorage.getItem("nutriTrackSelectedPlan") || "";
-}
-
-function paymentBenefits(planName) {
-  return {
-    Free: ["Food log access", "Basic calorie tracking", "Profile setup"],
-    Basic: ["Everything in Free", "Diet recommendations", "Medical history support", "Monthly nutrition summary"],
-    Premium: ["Everything in Basic", "Advanced plan insights", "Priority renewal benefits", "Complete health panel access"]
-  }[planName] || [];
 }
 
 function showPaymentFields(method) {
@@ -916,7 +1216,7 @@ async function renderPaymentPage() {
 
     const benefitsList = document.getElementById("paymentBenefitsList");
     benefitsList.innerHTML = "";
-    paymentBenefits(selectedCheckoutPlan.name).forEach(benefit => {
+    selectedCheckoutPlan.benefits.forEach(benefit => {
       const item = document.createElement("div");
       item.className = "manage-benefit-item";
       item.textContent = benefit;

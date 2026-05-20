@@ -146,6 +146,93 @@ const generalGuidance = {
   ]
 };
 
+const planRank = { Free: 0, Basic: 1, Premium: 2 };
+
+const planBenefits = {
+  Free: [
+    "Profile setup",
+    "Basic food search",
+    "Daily calorie dashboard",
+    "Up to 5 food logs per day"
+  ],
+  Basic: [
+    "Everything in Free",
+    "Up to 30 food logs per day",
+    "Medical history based guidance",
+    "Personalized calorie and macro targets",
+    "Food recommendations to prefer and limit"
+  ],
+  Premium: [
+    "Everything in Basic",
+    "Water intake tracking",
+    "Detailed macro progress panel",
+    "Unlimited-style daily food logging",
+    "Advanced health focus insights"
+  ]
+};
+
+const planLimits = {
+  Free: { dailyFoodLogs: 5, waterTracking: false, recommendations: false, medicalHistory: false, advancedMacros: false },
+  Basic: { dailyFoodLogs: 30, waterTracking: false, recommendations: true, medicalHistory: true, advancedMacros: false },
+  Premium: { dailyFoodLogs: 999, waterTracking: true, recommendations: true, medicalHistory: true, advancedMacros: true }
+};
+
+function normalizePlanName(planName) {
+  return planRank[planName] !== undefined ? planName : "Free";
+}
+
+function canUsePlan(planName, requiredPlan) {
+  return planRank[normalizePlanName(planName)] >= planRank[requiredPlan];
+}
+
+function planAccessPayload(planName) {
+  const normalizedPlan = normalizePlanName(planName);
+
+  return {
+    currentPlan: normalizedPlan,
+    rank: planRank[normalizedPlan],
+    limits: planLimits[normalizedPlan],
+    benefits: planBenefits[normalizedPlan],
+    allPlans: Object.entries(planBenefits).map(([name, benefits]) => ({
+      name,
+      rank: planRank[name],
+      benefits,
+      limits: planLimits[name]
+    }))
+  };
+}
+
+async function getUserPlan(userId) {
+  const [rows] = await pool.query(
+    `SELECT sp.plan_name
+     FROM subscriptions s
+     JOIN subscription_plans sp ON sp.plan_id = s.plan_id
+     WHERE s.user_id = ? AND s.payment_status = 'Active' AND s.end_date >= CURRENT_DATE
+     ORDER BY s.subscription_id DESC
+     LIMIT 1`,
+    [userId]
+  );
+
+  return normalizePlanName(rows[0]?.plan_name || "Free");
+}
+
+async function requirePlan(userId, requiredPlan, res, featureName) {
+  const currentPlan = await getUserPlan(userId);
+
+  if (canUsePlan(currentPlan, requiredPlan)) {
+    return currentPlan;
+  }
+
+  res.status(403).json({
+    message: `${featureName} is included in ${requiredPlan}. Upgrade your plan to continue.`,
+    currentPlan,
+    requiredPlan,
+    upgradeRequired: true
+  });
+
+  return null;
+}
+
 function uniqueItems(items) {
   return [...new Set(items.filter(Boolean).map(item => String(item).trim()).filter(Boolean))];
 }
@@ -198,6 +285,27 @@ function buildDashboardHealthSummary(records) {
 
 async function ensureDemoUser() {
   await pool.query("ALTER TABLE medical_records MODIFY dietary_restriction TEXT NOT NULL");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS water_logs (
+      water_log_id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      intake_ml INT NOT NULL,
+      log_date DATE NOT NULL DEFAULT (CURRENT_DATE),
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT fk_water_logs_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+    )
+  `);
+
+  await pool.query(
+    `INSERT INTO subscription_plans (plan_name, price, duration_days, description) VALUES
+      ('Free', 0, 30, 'Starter tracking with profile setup, daily calories, and up to 5 food logs per day.'),
+      ('Basic', 199, 30, 'Guided nutrition with 30 daily food logs, medical history, and personalized diet recommendations.'),
+      ('Premium', 499, 30, 'Complete health panel with unlimited-style logging, macro insights, water tracking, and advanced guidance.')
+     ON DUPLICATE KEY UPDATE
+      price = VALUES(price),
+      duration_days = VALUES(duration_days),
+      description = VALUES(description)`
+  );
 
   await pool.query(
     "INSERT IGNORE INTO users (user_id, full_name, email, password_hash) VALUES (?, ?, ?, ?)",
@@ -215,6 +323,11 @@ async function ensureDemoUser() {
 app.get("/api/health", asyncHandler(async (_req, res) => {
   await pool.query("SELECT 1");
   res.json({ status: "ok", database: process.env.DB_NAME || "nutritrack_db" });
+}));
+
+app.get("/api/access/:userId", asyncHandler(async (req, res) => {
+  const currentPlan = await getUserPlan(req.params.userId);
+  res.json(planAccessPayload(currentPlan));
 }));
 
 app.post("/api/auth/register", asyncHandler(async (req, res) => {
@@ -407,6 +520,23 @@ app.post("/api/food-logs", asyncHandler(async (req, res) => {
   const { userId = demoUserId, foodId, food: incomingFood, mealType, quantityG, logDate } = req.body;
   let selectedFoodId = foodId;
   const savedLogDate = /^\d{4}-\d{2}-\d{2}$/.test(String(logDate || "")) ? logDate : new Date();
+  const currentPlan = await getUserPlan(userId);
+  const limits = planLimits[currentPlan];
+  const savedLogDateString = savedLogDate instanceof Date ? savedLogDate.toISOString().slice(0, 10) : savedLogDate;
+
+  const [dailyLogs] = await pool.query(
+    "SELECT COUNT(*) AS count FROM food_logs WHERE user_id = ? AND log_date = ?",
+    [userId, savedLogDateString]
+  );
+
+  if (Number(dailyLogs[0]?.count || 0) >= limits.dailyFoodLogs) {
+    return res.status(403).json({
+      message: `${currentPlan} plan allows ${limits.dailyFoodLogs} food logs per day. Upgrade to continue logging more meals today.`,
+      currentPlan,
+      requiredPlan: currentPlan === "Free" ? "Basic" : "Premium",
+      upgradeRequired: true
+    });
+  }
 
   if (!selectedFoodId && incomingFood?.food_name) {
     await pool.query(
@@ -451,13 +581,16 @@ app.post("/api/food-logs", asyncHandler(async (req, res) => {
     `INSERT INTO food_logs
       (user_id, food_id, meal_type, quantity_g, calories, protein_g, carbs_g, fat_g, log_date)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [userId, selectedFoodId, mealType, quantityG, calories, protein, carbs, fat, savedLogDate]
+    [userId, selectedFoodId, mealType, quantityG, calories, protein, carbs, fat, savedLogDateString]
   );
 
   res.status(201).json({ logId: result.insertId, calories, protein, carbs, fat });
 }));
 
 app.get("/api/medical-records/:userId", asyncHandler(async (req, res) => {
+  const allowedPlan = await requirePlan(req.params.userId, "Basic", res, "Medical history guidance");
+  if (!allowedPlan) return;
+
   const [rows] = await pool.query(
     "SELECT * FROM medical_records WHERE user_id = ? ORDER BY recorded_at DESC",
     [req.params.userId]
@@ -468,6 +601,8 @@ app.get("/api/medical-records/:userId", asyncHandler(async (req, res) => {
 
 app.post("/api/medical-records", asyncHandler(async (req, res) => {
   const { userId = demoUserId, conditionName, dietaryRestriction, notes } = req.body;
+  const allowedPlan = await requirePlan(userId, "Basic", res, "Medical history guidance");
+  if (!allowedPlan) return;
 
   if (!conditionName || !dietaryRestriction) {
     return res.status(400).json({ message: "Condition and restriction are required." });
@@ -483,6 +618,9 @@ app.post("/api/medical-records", asyncHandler(async (req, res) => {
 
 app.delete("/api/medical-records/:recordId", asyncHandler(async (req, res) => {
   const userId = Number(req.query.userId || demoUserId);
+  const allowedPlan = await requirePlan(userId, "Basic", res, "Medical history guidance");
+  if (!allowedPlan) return;
+
   const [result] = await pool.query(
     "DELETE FROM medical_records WHERE record_id = ? AND user_id = ?",
     [req.params.recordId, userId]
@@ -496,6 +634,9 @@ app.delete("/api/medical-records/:recordId", asyncHandler(async (req, res) => {
 }));
 
 app.get("/api/recommendations/:userId", asyncHandler(async (req, res) => {
+  const currentPlan = await requirePlan(req.params.userId, "Basic", res, "Diet recommendations");
+  if (!currentPlan) return;
+
   const [recommendations] = await pool.query(
     `SELECT * FROM nutrition_recommendations
      WHERE user_id = ?
@@ -556,16 +697,24 @@ app.get("/api/recommendations/:userId", asyncHandler(async (req, res) => {
 
 app.get("/api/subscription-plans", asyncHandler(async (_req, res) => {
   const [rows] = await pool.query("SELECT * FROM subscription_plans ORDER BY price");
-  res.json(rows);
+  res.json(rows.map(row => ({
+    ...row,
+    benefits: planBenefits[normalizePlanName(row.plan_name)],
+    limits: planLimits[normalizePlanName(row.plan_name)]
+  })));
 }));
 
 app.get("/api/subscriptions/:userId", asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
-    `SELECT s.*, sp.plan_name, sp.price, sp.duration_days, sp.description
+    `SELECT s.*, sp.plan_name, sp.price, sp.duration_days, sp.description,
+       CASE
+         WHEN s.payment_status = 'Active' AND s.end_date >= CURRENT_DATE THEN 1
+         ELSE 0
+       END AS is_active
      FROM subscriptions s
      JOIN subscription_plans sp ON sp.plan_id = s.plan_id
      WHERE s.user_id = ?
-     ORDER BY s.subscription_id DESC
+     ORDER BY is_active DESC, s.subscription_id DESC
      LIMIT 1`,
     [req.params.userId]
   );
@@ -620,6 +769,51 @@ app.patch("/api/subscriptions/:subscriptionId", asyncHandler(async (req, res) =>
   res.json({ message: "Subscription saved." });
 }));
 
+app.get("/api/water-logs/:userId", asyncHandler(async (req, res) => {
+  const currentPlan = await requirePlan(req.params.userId, "Premium", res, "Water intake tracking");
+  if (!currentPlan) return;
+
+  const logDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ""))
+    ? req.query.date
+    : new Date().toISOString().slice(0, 10);
+
+  const [rows] = await pool.query(
+    `SELECT COALESCE(SUM(intake_ml), 0) AS total_ml, COUNT(*) AS entries
+     FROM water_logs
+     WHERE user_id = ? AND log_date = ?`,
+    [req.params.userId, logDate]
+  );
+
+  res.json({
+    date: logDate,
+    totalMl: Number(rows[0]?.total_ml || 0),
+    targetMl: 2500,
+    entries: Number(rows[0]?.entries || 0)
+  });
+}));
+
+app.post("/api/water-logs", asyncHandler(async (req, res) => {
+  const { userId = demoUserId, intakeMl, logDate } = req.body;
+  const currentPlan = await requirePlan(userId, "Premium", res, "Water intake tracking");
+  if (!currentPlan) return;
+
+  const amount = Number(intakeMl);
+  const savedLogDate = /^\d{4}-\d{2}-\d{2}$/.test(String(logDate || ""))
+    ? logDate
+    : new Date().toISOString().slice(0, 10);
+
+  if (!amount || amount <= 0 || amount > 5000) {
+    return res.status(400).json({ message: "Enter a valid water amount in ml." });
+  }
+
+  const [result] = await pool.query(
+    "INSERT INTO water_logs (user_id, intake_ml, log_date) VALUES (?, ?, ?)",
+    [userId, Math.round(amount), savedLogDate]
+  );
+
+  res.status(201).json({ waterLogId: result.insertId, intakeMl: Math.round(amount), logDate: savedLogDate });
+}));
+
 app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
   const dashboardDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ""))
     ? req.query.date
@@ -638,7 +832,7 @@ app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
   );
 
   const [profile] = await pool.query(
-    "SELECT daily_calorie_target, goal FROM user_profiles WHERE user_id = ?",
+    "SELECT daily_calorie_target, weight_kg, goal FROM user_profiles WHERE user_id = ?",
     [req.params.userId]
   );
 
@@ -646,11 +840,12 @@ app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
     `SELECT sp.plan_name
      FROM subscriptions s
      JOIN subscription_plans sp ON sp.plan_id = s.plan_id
-     WHERE s.user_id = ?
+     WHERE s.user_id = ? AND s.payment_status = 'Active' AND s.end_date >= CURRENT_DATE
      ORDER BY s.subscription_id DESC
      LIMIT 1`,
     [req.params.userId]
   );
+  const currentPlan = normalizePlanName(subscription[0]?.plan_name || "Free");
 
   const [medical] = await pool.query(
     "SELECT condition_name, dietary_restriction, notes FROM medical_records WHERE user_id = ? ORDER BY recorded_at DESC LIMIT 8",
@@ -660,6 +855,16 @@ app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
 
   const row = summary[0];
   const recommended = profile[0]?.daily_calorie_target || 2000;
+  const proteinTarget = Math.round(Number(profile[0]?.weight_kg || 65) * 1.2);
+  const carbsTarget = Math.round((recommended * 0.5) / 4);
+  const fatTarget = Math.round((recommended * 0.27) / 9);
+
+  const [waterRows] = await pool.query(
+    `SELECT COALESCE(SUM(intake_ml), 0) AS total_ml
+     FROM water_logs
+     WHERE user_id = ? AND log_date = ?`,
+    [req.params.userId, dashboardDate]
+  );
 
   res.json({
     consumedCalories: Number(row.consumed_calories || 0),
@@ -668,11 +873,23 @@ app.get("/api/dashboard/:userId", asyncHandler(async (req, res) => {
     proteinG: Number(row.protein_g || 0),
     carbsG: Number(row.carbs_g || 0),
     fatG: Number(row.fat_g || 0),
-    plan: subscription[0]?.plan_name || "Free",
+    proteinTarget,
+    carbsTarget,
+    fatTarget,
+    waterMl: Number(waterRows[0]?.total_ml || 0),
+    waterTargetMl: 2500,
+    plan: currentPlan,
+    access: planAccessPayload(currentPlan),
     date: dashboardDate,
-    summary: healthSummary.focus,
-    healthSummary: healthSummary.details,
-    healthFocusPoints: healthSummary.focusPoints
+    summary: canUsePlan(currentPlan, "Basic")
+      ? healthSummary.focus
+      : "Upgrade to Basic to unlock medical-history based daily focus and personalized recommendations.",
+    healthSummary: canUsePlan(currentPlan, "Basic")
+      ? healthSummary.details
+      : "Free includes calorie tracking. Basic adds medical history and personalized diet guidance; Premium adds macro and water insights.",
+    healthFocusPoints: canUsePlan(currentPlan, "Premium")
+      ? healthSummary.focusPoints
+      : []
   });
 }));
 
